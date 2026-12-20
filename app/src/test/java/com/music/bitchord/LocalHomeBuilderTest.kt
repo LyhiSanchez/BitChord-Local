@@ -119,4 +119,10 @@ class LocalHomeBuilderTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun listenTogetherNicknameSafeWithoutInit() {
+        assertEquals("", com.music.bitchord.data.listentogether.ListenTogether.nickname())
+        com.music.bitchord.data.listentogether.ListenTogether.setNickname("Listener")
+    }
 }

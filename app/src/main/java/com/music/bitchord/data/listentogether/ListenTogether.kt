@@ -803,9 +803,18 @@ object ListenTogether {
     /** Whether this device has an account it can jam as. */
     fun canJoin(): Boolean = identity() != null
 
-    fun nickname(): String = prefs.getString(KEY_NICKNAME, null).orEmpty()
+    /** Offline-only initializer: opens local nickname prefs without touching network APIs. */
+    fun initOffline(context: Context) {
+        if (::prefs.isInitialized) return
+        appContext = context.applicationContext
+        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
+
+    fun nickname(): String =
+        if (::prefs.isInitialized) prefs.getString(KEY_NICKNAME, null).orEmpty() else ""
 
     fun setNickname(value: String) {
+        if (!::prefs.isInitialized) return
         prefs.edit().putString(KEY_NICKNAME, value.trim().take(80)).apply()
     }
 

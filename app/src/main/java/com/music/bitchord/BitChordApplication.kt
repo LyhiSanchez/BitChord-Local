@@ -90,6 +90,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         migrateScriptOnlyAppLocale()
         authStore = AuthStore(this)
         AppSettings.init(this, authStore)
+        ListenTogether.initOffline(this)
         com.music.bitchord.playback.audio.LosslessOutput.init(this)
         SearchHistory.init(this)
         LastPlayed.init(this)

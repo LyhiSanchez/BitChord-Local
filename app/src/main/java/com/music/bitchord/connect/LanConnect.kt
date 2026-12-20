@@ -212,8 +212,10 @@ object LanConnect {
         localPlayer = localPlayer,
         send = { peer, message -> sessions[peer]?.send(message) != null },
         notPortable = { peer ->
-            val name = _peers.value.firstOrNull { it.id == peer }?.name ?: "PC"
-            toast(app.getString(R.string.connect_track_not_portable, name))
+            if (::app.isInitialized) {
+                val name = _peers.value.firstOrNull { it.id == peer }?.name ?: "PC"
+                toast(app.getString(R.string.connect_track_not_portable, name))
+            }
         },
         onChanged = {
             val active = speaker?.takeIf { it.active }
