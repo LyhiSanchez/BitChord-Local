@@ -1,66 +1,92 @@
-name: Android Release APK
+name: Android Local APK
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-prod-release:
+  build-apk:
+    name: Build Debug & Release APKs
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        java-version: '17'
-        distribution: 'temurin'
-        cache: gradle
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
 
-    - name: Setup Secrets (Keystore & local.properties)
-      run: |
-        echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
-        echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
-        echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
-        echo "ADDON_AUTH_SERVER=${{ secrets.ADDON_AUTH_SERVER }}" >> local.properties
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > bitchord-release.jks
-        {
-          echo "storeFile=bitchord-release.jks"
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
-          echo "keyAlias=${{ secrets.KEY_ALIAS }}"
-          echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
-        } > keystore.properties
+      - name: Configure Optional Release Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > bitchord-release.jks
+            {
+              echo "storeFile=bitchord-release.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > keystore.properties
+          else
+            echo "KEYSTORE_BASE64 not configured; building unsigned release APK."
+          fi
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
-    - name: Build Signed Prod Release APK
-      run: ./gradlew assembleProdRelease
+      - name: Run Unit Tests
+        run: ./gradlew :app:testProdDebugUnitTest
 
-    - name: Upload APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-prod-release-signed
-        path: app/build/outputs/apk/prod/release/*.apk
+      - name: Build Debug & Release APKs
+        run: ./gradlew :app:assembleProdDebug :app:assembleProdRelease -Pbitchord.bundleWear=false
 
-    # Built by the same assembleProdRelease, with the same key. The watch app
-    # only pairs with a phone app signed by the same key, so a prod watch APK
-    # for these phone builds can only come from here, never a local build.
-    - name: Upload Wear OS APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-wear-prod-release-signed
-        path: wearos/build/outputs/apk/prod/release/*.apk
+      - name: Verify Zero Network Permissions in Merged Manifest
+        run: |
+          for manifest in \
+            app/build/intermediates/merged_manifest/prodDebug/processProdDebugMainManifest/AndroidManifest.xml \
+            app/build/intermediates/merged_manifest/prodRelease/processProdReleaseMainManifest/AndroidManifest.xml; do
+            if [ -f "$manifest" ]; then
+              if grep -q "android.permission.INTERNET" "$manifest"; then
+                echo "ERROR: android.permission.INTERNET found in $manifest"
+                exit 1
+              fi
+              echo "Verified zero INTERNET permission in $manifest"
+            fi
+          done
 
-    # The same assembleProdRelease builds the TV app too, with the same key, so
-    # release TV APKs come from this run instead of a local machine.
-    - name: Upload Android TV APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-tv-prod-release-signed
-        path: tv/build/outputs/apk/prod/release/*.apk
-        if-no-files-found: error
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitchord-local-prod-debug
+          path: app/build/outputs/apk/prod/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitchord-local-prod-release
+          path: app/build/outputs/apk/prod/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload Test Reports on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: app/build/reports/tests/
