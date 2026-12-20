@@ -44,7 +44,7 @@ jobs:
               echo "keyPassword=$KEY_PASSWORD"
             } > keystore.properties
           else
-            echo "KEYSTORE_BASE64 not configured; building unsigned release APK."
+            echo "KEYSTORE_BASE64 not configured; release APKs will use debug signing fallback so they install directly on Android."
           fi
 
       - name: Grant execute permission for gradlew
@@ -56,7 +56,7 @@ jobs:
       - name: Build Debug & Release APKs
         run: ./gradlew :app:assembleProdDebug :app:assembleProdRelease -Pbitchord.bundleWear=false
 
-      - name: Verify Zero Network Permissions in Merged Manifest
+      - name: Verify Package ID, Zero Network Permissions, and Signed APKs
         run: |
           for manifest in \
             app/build/intermediates/merged_manifest/prodDebug/processProdDebugMainManifest/AndroidManifest.xml \
@@ -66,9 +66,17 @@ jobs:
                 echo "ERROR: android.permission.INTERNET found in $manifest"
                 exit 1
               fi
-              echo "Verified zero INTERNET permission in $manifest"
+              if ! grep -q 'package="com.music.bitchord.local"' "$manifest"; then
+                echo "ERROR: expected package com.music.bitchord.local in $manifest"
+                exit 1
+              fi
+              echo "Verified com.music.bitchord.local and zero INTERNET permission in $manifest"
             fi
           done
+          if ls app/build/outputs/apk/prod/release/*-unsigned.apk >/dev/null 2>&1; then
+            echo "ERROR: release APK is unsigned and cannot be installed on Android"
+            exit 1
+          fi
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
