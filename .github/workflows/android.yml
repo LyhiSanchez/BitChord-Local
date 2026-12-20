@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build Debug & Release APKs
+    name: Build arm64-v8a Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -44,7 +44,7 @@ jobs:
               echo "keyPassword=$KEY_PASSWORD"
             } > keystore.properties
           else
-            echo "KEYSTORE_BASE64 not configured; release APKs will use debug signing fallback so they install directly on Android."
+            echo "KEYSTORE_BASE64 not configured; release APK will use debug signing fallback so it installs directly on Android."
           fi
 
       - name: Grant execute permission for gradlew
@@ -53,43 +53,41 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew :app:testProdDebugUnitTest
 
-      - name: Build Debug & Release APKs
-        run: ./gradlew :app:assembleProdDebug :app:assembleProdRelease -Pbitchord.bundleWear=false
+      - name: Build arm64-v8a Release APK
+        run: ./gradlew :app:assembleProdRelease -Pbitchord.bundleWear=false
 
-      - name: Verify Package ID, Zero Network Permissions, and Signed APKs
+      - name: Verify arm64-v8a APK, Package ID, Zero Network Permissions, and Signing
         run: |
-          for manifest in \
-            app/build/intermediates/merged_manifest/prodDebug/processProdDebugMainManifest/AndroidManifest.xml \
-            app/build/intermediates/merged_manifest/prodRelease/processProdReleaseMainManifest/AndroidManifest.xml; do
-            if [ -f "$manifest" ]; then
-              if grep -q "android.permission.INTERNET" "$manifest"; then
-                echo "ERROR: android.permission.INTERNET found in $manifest"
-                exit 1
-              fi
-              if ! grep -q 'package="com.music.bitchord.local"' "$manifest"; then
-                echo "ERROR: expected package com.music.bitchord.local in $manifest"
-                exit 1
-              fi
-              echo "Verified com.music.bitchord.local and zero INTERNET permission in $manifest"
-            fi
-          done
+          manifest="app/build/intermediates/merged_manifest/prodRelease/processProdReleaseMainManifest/AndroidManifest.xml"
+          if [ ! -f "$manifest" ]; then
+            echo "ERROR: merged manifest missing at $manifest"
+            exit 1
+          fi
+          if grep -q "android.permission.INTERNET" "$manifest"; then
+            echo "ERROR: android.permission.INTERNET found in $manifest"
+            exit 1
+          fi
+          if ! grep -q 'package="com.music.bitchord.local"' "$manifest"; then
+            echo "ERROR: expected package com.music.bitchord.local in $manifest"
+            exit 1
+          fi
+          apk="app/build/outputs/apk/prod/release/app-prod-arm64-v8a-release.apk"
+          if [ ! -f "$apk" ]; then
+            echo "ERROR: expected arm64-v8a release APK missing at $apk"
+            ls -la app/build/outputs/apk/prod/release/ || true
+            exit 1
+          fi
           if ls app/build/outputs/apk/prod/release/*-unsigned.apk >/dev/null 2>&1; then
             echo "ERROR: release APK is unsigned and cannot be installed on Android"
             exit 1
           fi
+          echo "Verified arm64-v8a signed APK, com.music.bitchord.local, and zero INTERNET permission."
 
-      - name: Upload Debug APK Artifact
+      - name: Upload arm64-v8a Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bitchord-local-prod-debug
-          path: app/build/outputs/apk/prod/debug/*.apk
-          if-no-files-found: error
-
-      - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: bitchord-local-prod-release
-          path: app/build/outputs/apk/prod/release/*.apk
+          name: bitchord-local-arm64-v8a-release
+          path: app/build/outputs/apk/prod/release/app-prod-arm64-v8a-release.apk
           if-no-files-found: error
 
       - name: Upload Test Reports on Failure
