@@ -125,4 +125,14 @@ class LocalHomeBuilderTest {
         assertEquals("", com.music.bitchord.data.listentogether.ListenTogether.nickname())
         com.music.bitchord.data.listentogether.ListenTogether.setNickname("Listener")
     }
+
+    @Test
+    fun crashRecorderClassifiesUnexpectedExits() {
+        assertTrue(CrashRecorder.isUnexpectedCrashReason(android.app.ApplicationExitInfo.REASON_CRASH))
+        assertTrue(CrashRecorder.isUnexpectedCrashReason(android.app.ApplicationExitInfo.REASON_CRASH_NATIVE))
+        assertTrue(CrashRecorder.isUnexpectedCrashReason(android.app.ApplicationExitInfo.REASON_ANR))
+        org.junit.Assert.assertFalse(
+            CrashRecorder.isUnexpectedCrashReason(android.app.ApplicationExitInfo.REASON_USER_REQUESTED),
+        )
+    }
 }

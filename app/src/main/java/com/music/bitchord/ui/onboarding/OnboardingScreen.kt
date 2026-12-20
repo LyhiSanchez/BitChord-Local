@@ -219,7 +219,7 @@ private fun ColumnScope.NamePage(
         }
     }
     Spacer(Modifier.height(24.dp))
-    Title(stringResource(R.string.onboarding_title))
+    Title("Your music library, purely offline")
 
     Spacer(Modifier.weight(1f))
 

@@ -1712,10 +1712,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-
-        if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
-            com.music.bitchord.data.innertube.Innertube.cookie = com.music.bitchord.auth.AuthStore(this).cookie
-        }
+        com.music.bitchord.CrashRecorder.install(this)
 
         // First, because everything below assumes it is standing up fresh and
         // one of the two ways this service starts does not give it that.
@@ -1971,62 +1968,18 @@ class PlaybackService : MediaLibraryService() {
         // playback starts and when the queue moves on while already playing.
         lastRepeatMode = exoPlayer.repeatMode
         exoPlayer.addListener(playbackListener)
-        // After the player exists and before the session is built: the
-        // session's wrapper reports the user's actions to it.
-        partySync = PartySync(scope) { player }.also { it.start() }
-        // AutoPlay has one shared supplier in a party. The host supplies it
-        // while connected; if they disappear, the lowest stable connected member
-        // ID takes over. That election is deterministic on every phone, so two
-        // listeners never append different recommendations at once.
-        scope.launch {
-            ListenTogether.state
-                .map { state -> Triple(state.code, state.playback.autoplayEnabled, autoplaySupplierId(state)) }
-                .distinctUntilChanged()
-                .collectLatest { (code, enabled, supplierId) ->
-                    if (code != null && enabled && supplierId == ListenTogether.state.value.you?.memberId) {
-                        autoplayLoadJob?.cancel()
-                        autoplayLoadJob = null
-                        autoplaySeed = null
-                        loadAutoplayForCurrentTrack()
-                    }
-                }
-        }
+        // Offline local-music mode: Listen Together party sync and online party observers are disabled.
+        partySync = null
         // In a car or not, from the platform: see inCar.
-        androidx.core.content.ContextCompat.registerReceiver(
-            this,
-            carConnectionReceiver,
-            android.content.IntentFilter(CAR_CONNECTION_UPDATED),
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
-        )
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                carConnectionReceiver,
+                android.content.IntentFilter(CAR_CONNECTION_UPDATED),
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+        }
         refreshCarConnection()
-        scope.launch {
-            ListenTogether.state
-                .map { s ->
-                    listOf(s.code, s.maxMembers, s.connection == ListenTogether.Connection.LIVE) +
-                        s.members.map { listOf(it.memberId, it.displayName, it.connected, it.isHost, it.avatarUrl) }
-                }
-                .distinctUntilChanged()
-                .collect {
-                    mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
-                    mediaSession?.notifyChildrenChanged(MEDIA_PARTY_ID, Int.MAX_VALUE, null)
-                    mediaSession?.notifyChildrenChanged(MEDIA_PARTY_LISTENERS_ID, Int.MAX_VALUE, null)
-                }
-        }
-        scope.launch {
-            var wasInParty = ListenTogether.state.value.inParty
-            ListenTogether.state
-                .map { it.inParty }
-                .distinctUntilChanged()
-                .collect { inParty ->
-                    if (wasInParty && !inParty) rebuildBoundedContextAfterParty()
-                    // A party ended elsewhere must not leave Leave armed for the next one.
-                    partyLeaveArmedUntil = 0L
-                    // The car's Radio and Revert come and go with the party.
-                    refreshCustomLayouts()
-                    mediaSession?.notifyChildrenChanged(MEDIA_MORE_ID, Int.MAX_VALUE, null)
-                    wasInParty = inParty
-                }
-        }
         loadAutoplayForCurrentTrack()
 
         // Only the analytics listener reports the format the audio renderer was
