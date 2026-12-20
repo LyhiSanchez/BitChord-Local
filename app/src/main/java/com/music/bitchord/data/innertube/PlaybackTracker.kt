@@ -111,6 +111,12 @@ object PlaybackTracker {
      * a pause/resume does not register a second play.
      */
     fun onPlaying(videoId: String) {
+        // Offline local-only build: never send playback tracking pings to YouTube.
+        return
+    }
+
+    @Suppress("unused")
+    private fun onPlayingOnlineDisabled(videoId: String) {
         if (!VIDEO_ID.matches(videoId)) return
         if (Innertube.cookie == null) return
         // A downloaded track plays perfectly well with the radio off — the

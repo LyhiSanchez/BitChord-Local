@@ -65,9 +65,9 @@ object EmbeddedLyrics {
      * Touches the filesystem, so it runs on [Dispatchers.IO] regardless of
      * where it is called from.
      */
-    suspend fun forUri(context: Context, uriString: String): List<LyricLine>? =
+    suspend fun forUri(context: Context, uriString: String, localPath: String? = null): List<LyricLine>? =
         withContext(Dispatchers.IO) {
-            val raw = runCatching { read(context, Uri.parse(uriString)) }
+            val raw = runCatching { read(context, Uri.parse(uriString), localPath) }
                 .onFailure { Log.d(TAG, "no embedded lyrics in $uriString: ${it.message}") }
                 .getOrNull()
                 ?: return@withContext null
@@ -98,31 +98,51 @@ object EmbeddedLyrics {
      */
     fun isSynced(lines: List<LyricLine>): Boolean = lines.any { it.timeMs > 0L }
 
-    /** The raw LRC text for the file, preferring this app's word-timed field. */
-    private fun read(context: Context, uri: Uri): String? =
-        sidecar(uri.path.takeIf { uri.scheme == "file" })
+    /** The raw LRC text for the file, preferring companion .lrc sidecar then embedded tags. */
+    private fun read(context: Context, uri: Uri, localPath: String?): String? {
+        val resolvedPath = localPath
+            ?: uri.path.takeIf { uri.scheme == "file" }
+            ?: resolveMediaStorePath(context, uri)
+        return sidecar(resolvedPath)
             ?: open(context, uri)?.use { fromBytes(it.readAtMost(MAX_TAG_BYTES)) }
+    }
+
+    private fun resolveMediaStorePath(context: Context, uri: Uri): String? {
+        if (uri.scheme != "content") return null
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.MediaStore.Audio.Media.DATA),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            }
+        }.getOrNull()
+    }
 
     /**
-     * The `lyrics.lrc` written next to the offline package playlist at [path].
-     *
-     * Recognised by the playlist rather than by the directory it sits in: the
-     * package lives under a path this module has no business knowing, and a
-     * local `.m3u8` is only ever one of these packages — nothing else in the
-     * app saves a playlist to disk. What the sidecar holds is the enhanced A2
-     * form where the download found one, which is why it is preferred over a
-     * container search rather than used as a fallback to it.
-     *
-     * Takes the path rather than the `Uri` it came out of so the pairing with
-     * the writers can be tested on a real directory, without a device.
+     * Looks for a companion `.lrc` file beside [path]:
+     *  - For offline `.m3u8` packages: `lyrics.lrc` in the same folder.
+     *  - For local audio files (e.g. `Track.flac`, `Track.mp3`): `Track.lrc` or `Track.LRC`
+     *    in the same folder.
      */
     internal fun sidecar(path: String?): String? {
-        val playlist = path?.let(::File)?.takeIf { it.name.endsWith(".m3u8", ignoreCase = true) }
+        val audioFile = path?.let(::File) ?: return null
+        val parent = audioFile.parentFile ?: return null
+        val candidates = if (audioFile.name.endsWith(".m3u8", ignoreCase = true)) {
+            listOf(File(parent, "lyrics.lrc"))
+        } else {
+            val baseName = audioFile.name.substringBeforeLast('.', "")
+            if (baseName.isEmpty()) return null
+            listOf(
+                File(parent, "$baseName.lrc"),
+                File(parent, "$baseName.LRC"),
+            )
+        }
+        val file = candidates.firstOrNull { it.isFile && it.length() in 1..MAX_TAG_BYTES.toLong() }
             ?: return null
-        val file = File(playlist.parentFile ?: return null, "lyrics.lrc")
-        // Bounded for the same reason [MAX_TAG_BYTES] is: this is read into a
-        // string, and the size on disk is the only thing that says how big one.
-        if (!file.isFile || file.length() !in 1..MAX_TAG_BYTES.toLong()) return null
         return runCatching { file.readText() }
             .onFailure { Log.d(TAG, "could not read $file: ${it.message}") }
             .getOrNull()

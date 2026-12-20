@@ -154,6 +154,8 @@ data class Song(
      * non-history rows (e.g. search results, library).
      */
     val feedbackToken: String? = null,
+    /** Audio file genre metadata from MediaStore or embedded tags. */
+    val genre: String? = null,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
@@ -471,7 +473,13 @@ enum class SearchFilter(
     ALBUMS("Albums", "EgWKAQIYAWoKEAkQChAFEAMQBA=="),
     ARTISTS("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="),
     PLAYLISTS("Playlists", "EgWKAQIoAWoKEAkQChAFEAMQBA=="),
+    FOLDERS("Folders", null),
     LIBRARY("Library", "agIYBA==", requiresAuth = true);
+
+    companion object {
+        /** Filters shown in offline local search. */
+        val LOCAL_FILTERS: List<SearchFilter> = listOf(ALL, SONGS, ALBUMS, ARTISTS, FOLDERS)
+    }
 }
 
 /** A card in a home-feed carousel: either a track (videoId) or an album/playlist (browseId). */

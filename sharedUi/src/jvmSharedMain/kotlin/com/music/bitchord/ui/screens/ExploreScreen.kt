@@ -105,13 +105,33 @@ fun ExploreScreen(
                         MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
                     }
                     is UiState.Success -> {
-                        // Moods and genres read as one grid; the server's
-                        // grouping only decides the order.
-                        val rows = state.data.flatMap(MoodGenreSection::items)
-                            .distinctBy { it.browseId to it.params }
-                            .chunked(columns)
-                        items(rows, key = { row -> row.first().let { "${it.browseId}|${it.params}" } }) { row ->
-                            MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
+                        state.data.forEach { section ->
+                            val distinctItems = section.items.distinctBy { it.browseId to it.params }
+                            if (distinctItems.isNotEmpty()) {
+                                if (section.title.isNotBlank()) {
+                                    item(key = "explore-header:${section.title}") {
+                                        Text(
+                                            text = section.title,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            modifier = Modifier.padding(
+                                                start = PAGE_GUTTER,
+                                                end = PAGE_GUTTER,
+                                                top = 8.dp,
+                                                bottom = 10.dp,
+                                            ),
+                                        )
+                                    }
+                                }
+                                val rows = distinctItems.chunked(columns)
+                                items(
+                                    rows,
+                                    key = { row -> "${section.title}|${row.first().browseId}|${row.first().params}" },
+                                ) { row ->
+                                    MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
+                                }
+                            }
                         }
                     }
                 }

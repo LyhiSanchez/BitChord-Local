@@ -50,6 +50,7 @@ object LocalGroups {
     private const val ALBUM = "album"
     private const val ARTIST = "artist"
     private const val FOLDER = "folder"
+    private const val GENRE = "genre"
 
     fun albumPageId(folderId: String, name: String): String = pageId(ALBUM, folderId, name)
 
@@ -58,13 +59,16 @@ object LocalGroups {
     /** One directory on the device, by its full path — see [foldersOf]. */
     fun directoryPageId(folderId: String, path: String): String = pageId(FOLDER, folderId, path)
 
+    /** One metadata genre on the device — see [genresOf]. */
+    fun genrePageId(folderId: String, name: String): String = pageId(GENRE, folderId, name)
+
     // `local:group:album:downloads:Some: Name` — the folder id is always
     // `local:<word>`, so only its word is stored and the name, which may hold
     // colons of its own, is everything after it.
     private fun pageId(kind: String, folderId: String, name: String) =
         "$PREFIX$kind:${folderId.removePrefix("local:")}:$name"
 
-    private val KINDS = setOf(ALBUM, ARTIST, FOLDER)
+    private val KINDS = setOf(ALBUM, ARTIST, FOLDER, GENRE)
 
     private class Parsed(val kind: String, val folderId: String, val name: String)
 
@@ -83,9 +87,8 @@ object LocalGroups {
         parse(browseId)?.let {
             when (it.kind) {
                 ALBUM -> BrowseType.ALBUM
-                // A directory is a list somebody put together by hand, which is
-                // what a playlist is too — and it plays like one.
-                FOLDER -> BrowseType.PLAYLIST
+                // A directory or genre is a collection of tracks played like a playlist.
+                FOLDER, GENRE -> BrowseType.PLAYLIST
                 else -> BrowseType.OTHER
             }
         }
@@ -94,12 +97,15 @@ object LocalGroups {
 
     fun isDirectory(browseId: String?): Boolean = parse(browseId)?.kind == FOLDER
 
+    fun isGenre(browseId: String?): Boolean = parse(browseId)?.kind == GENRE
+
     /** The rows of [folderSongs] the grouping [browseId] names, in the order its page lists them. */
     fun songsOf(browseId: String, folderSongs: List<Song>): List<Song> {
         val group = parse(browseId) ?: return emptyList()
         return when (group.kind) {
             ALBUM -> folderSongs.filter { it.albumName == group.name }.sortedForAlbum()
             FOLDER -> folderSongs.filter { it.directory() == group.name }.sortedByTitle()
+            GENRE -> folderSongs.filter { it.genre.equals(group.name, ignoreCase = true) }.sortedByTitle()
             else -> folderSongs.filter { it.artist == group.name }.sortedByTitle()
         }
     }
@@ -186,6 +192,23 @@ object LocalGroups {
             .sortedWith(compareBy<LocalGroup> { it.title.lowercase(Locale.ROOT) }.thenBy { it.subtitle })
 
     /**
+     * Local metadata genres, sorted by track count descending then name.
+     */
+    fun genresOf(folderId: String, songs: List<Song>): List<LocalGroup> =
+        songs.mapNotNull { song -> song.genre?.trim()?.takeIf { it.isNotEmpty() }?.let { it to song } }
+            .groupBy({ it.first.lowercase(Locale.ROOT) }, { it })
+            .values
+            .map { pairs ->
+                val displayName = pairs.first().first
+                val groupSongs = pairs.map { it.second }
+                genre(folderId, displayName, groupSongs)
+            }
+            .sortedWith(
+                compareByDescending<LocalGroup> { it.songs.size }
+                    .thenBy { it.title.lowercase(Locale.ROOT) },
+            )
+
+    /**
      * The grouping [browseId] names, rebuilt from [songs] — its own rows, as
      * [songsOf] picks them — or null if it isn't a grouping.
      *
@@ -197,6 +220,7 @@ object LocalGroups {
         return when (group.kind) {
             ALBUM -> album(group.folderId, group.name, songs)
             FOLDER -> folder(group.folderId, group.name, songs)
+            GENRE -> genre(group.folderId, group.name, songs)
             else -> artist(group.folderId, group.name, songs)
         }
     }
@@ -228,6 +252,15 @@ object LocalGroups {
         songs = songs.sortedByTitle(),
     )
 
+    private fun genre(folderId: String, name: String, songs: List<Song>) = LocalGroup(
+        browseId = genrePageId(folderId, name),
+        title = name,
+        subtitle = "${songs.size} tracks",
+        thumbnailUrl = songs.firstNotNullOfOrNull { it.thumbnailUrl },
+        type = BrowseType.PLAYLIST,
+        songs = songs.sortedByTitle(),
+    )
+
     /** The directory a device file sits in, or null when its path isn't known. */
     private fun Song.directory(): String? =
         localPath?.replace('\\', '/')?.substringBeforeLast('/', "")?.takeIf { it.isNotEmpty() }
@@ -252,7 +285,9 @@ object LocalGroups {
 fun Song.matchesSearch(query: String): Boolean =
     title.contains(query, ignoreCase = true) ||
         artist.contains(query, ignoreCase = true) ||
-        albumName?.contains(query, ignoreCase = true) == true
+        albumName?.contains(query, ignoreCase = true) == true ||
+        genre?.contains(query, ignoreCase = true) == true ||
+        localPath?.substringBeforeLast('/')?.substringAfterLast('/')?.contains(query, ignoreCase = true) == true
 
 /** A device folder's running order, per the sort its top bar menu picked. */
 fun List<Song>.sortedForLibrary(order: LocalMusicSort): List<Song> = when (order) {

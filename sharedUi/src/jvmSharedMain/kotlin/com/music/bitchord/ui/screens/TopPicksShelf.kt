@@ -231,16 +231,18 @@ private fun cardText(pick: TopPick, listenerName: String?): CardText {
     val artist = pick.artistName.orEmpty()
     return when (pick.kind) {
         TopPickKind.LATEST_RELEASE -> CardText(
-            eyebrow = stringResource(Res.string.top_pick_new_from, artist),
+            eyebrow = pick.eyebrow ?: stringResource(Res.string.top_pick_new_from, artist),
             title = pick.title,
             subtitle = localizeCardSubtitle(pick.subtitle),
         )
         TopPickKind.PERSONAL_STATION -> CardText(
-            eyebrow = stringResource(Res.string.top_pick_made_for_you),
-            title = listenerName?.substringBefore(' ')?.takeIf { it.isNotBlank() }
-                ?.let { stringResource(Res.string.top_pick_named_station, it) }
-                ?: stringResource(Res.string.top_pick_your_station),
-            subtitle = "",
+            eyebrow = pick.eyebrow ?: stringResource(Res.string.top_pick_made_for_you),
+            title = pick.title.ifBlank {
+                listenerName?.substringBefore(' ')?.takeIf { it.isNotBlank() }
+                    ?.let { stringResource(Res.string.top_pick_named_station, it) }
+                    ?: stringResource(Res.string.top_pick_your_station)
+            },
+            subtitle = pick.subtitle,
         )
         TopPickKind.MOOD -> {
             val mood = pick.mood ?: TopPickMood.FEEL_GOOD

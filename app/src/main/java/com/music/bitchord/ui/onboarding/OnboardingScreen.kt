@@ -108,8 +108,7 @@ fun OnboardingScreen(
     val focusManager = LocalFocusManager.current
 
     BackHandler(enabled = page == PAGE_CONNECT) { page = PAGE_NAME }
-    // "Sign in with Google" goes through the app's own sign-in WebView, raised
-    // over this page; the account landing is what ends the welcome.
+    // If local audio permission is already granted, finish onboarding cleanly.
     LaunchedEffect(signedIn, page) {
         if (signedIn && page == PAGE_CONNECT) onFinish()
     }
@@ -122,9 +121,6 @@ fun OnboardingScreen(
         modifier
             .fillMaxSize()
             .background(Color.Black)
-            // Swallows every touch the pages don't, so nothing reaches the app
-            // laid out underneath — and a tap on the backdrop puts the keyboard
-            // away, which is where a thumb goes to dismiss one.
             .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
     ) {
         MeshGradientBackground(
@@ -134,8 +130,6 @@ fun OnboardingScreen(
             driftMillis = 6_000,
             colorFadeMillis = MESH_CYCLE_MILLIS,
         )
-        // The mesh carries its own light scrim for a player's controls; two
-        // full-width buttons and a paragraph want the foot of it a shade deeper.
         Box(
             Modifier
                 .fillMaxSize()
@@ -209,8 +203,6 @@ private fun ColumnScope.NamePage(
     onNameChange: (String) -> Unit,
     onNext: () -> Unit,
 ) {
-    // With the keyboard up there is room for the title or the logo, not both;
-    // the title is the one that says where you are.
     val keyboardUp = WindowInsets.isImeVisible
     AnimatedVisibility(
         visible = !keyboardUp,
@@ -242,7 +234,7 @@ private fun ColumnScope.NamePage(
     NameField(value = name, onValueChange = onNameChange, onDone = onNext)
     Spacer(Modifier.height(10.dp))
     Text(
-        text = stringResource(R.string.onboarding_name_footer),
+        text = "Used locally on this device to personalize your music experience.",
         style = MaterialTheme.typography.bodyMedium,
         color = Color.White.copy(alpha = 0.55f),
         modifier = Modifier.padding(horizontal = 4.dp),
@@ -266,10 +258,10 @@ private fun ColumnScope.ConnectPage(
     Spacer(Modifier.height(16.dp))
     BackButton(onBack)
     Spacer(Modifier.height(20.dp))
-    Title(stringResource(R.string.onboarding_connect_title))
+    Title("Access your local music")
     Spacer(Modifier.height(14.dp))
     Text(
-        text = stringResource(R.string.onboarding_connect_body),
+        text = "BitChord plays audio files stored on your device — FLAC, MP3, M4A, WAV, OPUS, and more — 100% offline with embedded artwork and local .lrc lyrics.",
         style = MaterialTheme.typography.bodyLarge,
         fontSize = 17.sp,
         lineHeight = 23.sp,
@@ -279,20 +271,13 @@ private fun ColumnScope.ConnectPage(
     Spacer(Modifier.weight(1f))
 
     PillButton(
-        label = stringResource(R.string.onboarding_sign_in_google),
+        label = "Allow Audio Access",
         onClick = onSignIn,
         primary = true,
-        leading = {
-            Image(
-                painter = painterResource(Res.drawable.ic_google_g),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        },
     )
     Spacer(Modifier.height(12.dp))
     PillButton(
-        label = stringResource(R.string.onboarding_skip_sign_in),
+        label = "Not now",
         onClick = onSkip,
         primary = false,
     )

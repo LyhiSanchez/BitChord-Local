@@ -589,13 +589,7 @@ object AudioCache {
      * places that must behave differently offline — choosing a cache entry,
      * and deciding whether a failed read means the bytes on disk are bad.
      */
-    fun isOffline(): Boolean {
-        if (!::appContext.isInitialized) return false
-        val connectivity = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
-        val capabilities = runCatching { connectivity.getNetworkCapabilities(connectivity.activeNetwork) }
-            .getOrNull()
-        return capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
-    }
+    fun isOffline(): Boolean = true
 
     /**
      * Splits the `#alt` bucket in two along whatever this process currently

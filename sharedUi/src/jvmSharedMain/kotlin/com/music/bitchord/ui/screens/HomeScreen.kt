@@ -354,14 +354,22 @@ private fun HomeChipRow(
         horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
     ) {
         items(chips) { chip ->
+            val isAllChip = chip.params == "local:chip:all"
+            val isSelected = if (isAllChip) selected == null else chip == selected
             HomeChipItem(
                 title = chip.title,
-                selected = chip == selected,
+                selected = isSelected,
                 onClick = {
                     if (HapticsSettings.enabled) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    onSelect(if (chip == selected) null else chip)
+                    onSelect(
+                        when {
+                            isAllChip -> null
+                            chip == selected -> null
+                            else -> chip
+                        },
+                    )
                 },
             )
         }

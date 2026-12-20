@@ -32,7 +32,7 @@ object LocalMediaRepository {
     // and Apple music downloads come as (AC-4, E-AC-3, ALAC). `dsf`/`dff` are
     // DSD, which DsdExtractor plays.
     private val localMusicExtensions = setOf(
-        "mp3", "m4a", "mp4", "flac", "ogg", "opus", "aac", "webm", "dsf", "dff",
+        "mp3", "m4a", "mp4", "flac", "wav", "ogg", "opus", "aac", "webm", "dsf", "dff",
     )
 
     private val nonMusicPathSegments = listOf(
@@ -241,10 +241,16 @@ object LocalMediaRepository {
         }
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
+        val genreByAudioId = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            queryLegacyGenres(context)
+        } else {
+            emptyMap()
+        }
+
         runCatching {
             context.contentResolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                AUDIO_PROJECTION,
+                audioProjection(),
                 selection,
                 selectionArgs,
                 sortOrder,
@@ -261,7 +267,7 @@ object LocalMediaRepository {
                     if (filterNonMusic && !isEligibleLocalMusic(durationMs, displayName, path)) continue
                     if (treeUri.isNotBlank() && !isInFolder(path, chosen)) continue
 
-                    songs.add(columns.song(cursor, videoIdByUri))
+                    songs.add(columns.song(cursor, videoIdByUri, genreByAudioId))
                 }
             }
         }.onFailure { Log.w(TAG, "Failed scanning device local music: ${it.message}") }
@@ -269,21 +275,58 @@ object LocalMediaRepository {
         extraLocalMusic?.invoke(context, songs) ?: songs
     }
 
-    private val AUDIO_PROJECTION = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.DISPLAY_NAME,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.ALBUM,
-        MediaStore.Audio.Media.DURATION,
-        MediaStore.Audio.Media.DATA,
-        MediaStore.Audio.Media.DATE_ADDED,
-        MediaStore.Audio.Media.DATE_MODIFIED,
-        MediaStore.Audio.Media.TRACK,
-    )
+    private fun queryLegacyGenres(context: Context): Map<Long, String> {
+        val map = HashMap<Long, String>()
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Genres._ID, MediaStore.Audio.Genres.NAME),
+                null,
+                null,
+                null,
+            )?.use { genresCursor ->
+                val idCol = genresCursor.getColumnIndexOrThrow(MediaStore.Audio.Genres._ID)
+                val nameCol = genresCursor.getColumnIndexOrThrow(MediaStore.Audio.Genres.NAME)
+                while (genresCursor.moveToNext()) {
+                    val genreId = genresCursor.getLong(idCol)
+                    val genreName = genresCursor.getString(nameCol).cleanTag() ?: continue
+                    val membersUri = MediaStore.Audio.Genres.Members.getContentUri("external", genreId)
+                    context.contentResolver.query(
+                        membersUri,
+                        arrayOf(MediaStore.Audio.Genres.Members.AUDIO_ID),
+                        null,
+                        null,
+                        null,
+                    )?.use { members ->
+                        val audioIdCol = members.getColumnIndexOrThrow(MediaStore.Audio.Genres.Members.AUDIO_ID)
+                        while (members.moveToNext()) {
+                            map.putIfAbsent(members.getLong(audioIdCol), genreName)
+                        }
+                    }
+                }
+            }
+        }
+        return map
+    }
+
+    private fun audioProjection(): Array<String> = buildList {
+        add(MediaStore.Audio.Media._ID)
+        add(MediaStore.Audio.Media.DISPLAY_NAME)
+        add(MediaStore.Audio.Media.TITLE)
+        add(MediaStore.Audio.Media.ARTIST)
+        add(MediaStore.Audio.Media.ALBUM)
+        add(MediaStore.Audio.Media.DURATION)
+        add(MediaStore.Audio.Media.DATA)
+        add(MediaStore.Audio.Media.DATE_ADDED)
+        add(MediaStore.Audio.Media.DATE_MODIFIED)
+        add(MediaStore.Audio.Media.TRACK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            add(MediaStore.Audio.Media.GENRE)
+        }
+    }.toTypedArray()
 
     /**
-     * Where [AUDIO_PROJECTION]'s columns landed in one cursor, looked up once
+     * Where [audioProjection]'s columns landed in one cursor, looked up once
      * rather than per row — and the one reading of a row into a [Song], so a
      * file opened from a file manager comes out exactly as the same file does
      * in Local Music. That sameness is what lets a like or a playlist entry
@@ -300,8 +343,17 @@ object LocalMediaRepository {
         val dateAdded = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
         val dateModified = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
         val track = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+        val genre = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+        } else {
+            -1
+        }
 
-        fun song(cursor: Cursor, videoIdByUri: Map<String, String>): Song {
+        fun song(
+            cursor: Cursor,
+            videoIdByUri: Map<String, String>,
+            genreByAudioId: Map<Long, String> = emptyMap(),
+        ): Song {
             val rowId = cursor.getLong(id)
             val name = cursor.getString(displayName).orEmpty()
             val durationMs = cursor.getLong(duration)
@@ -309,6 +361,10 @@ object LocalMediaRepository {
             val songTitle = cursor.getString(title).cleanTag()?.removeAudioExtension()
                 ?: name.substringBeforeLast('.').takeIf { it.isNotBlank() }
                 ?: "Track $rowId"
+            val artistName = cursor.getString(artist).cleanTag() ?: "Unknown Artist"
+            val albumName = cursor.getString(album).cleanTag()
+            val genreName = (if (genre >= 0 && !cursor.isNull(genre)) cursor.getString(genre).cleanTag() else null)
+                ?: genreByAudioId[rowId]
             val trackNumber = if (track >= 0 && !cursor.isNull(track)) {
                 trackNumberFromMediaStore(cursor.getInt(track))
             } else {
@@ -317,15 +373,18 @@ object LocalMediaRepository {
             return Song(
                 videoId = videoIdByUri[contentUri] ?: contentUri,
                 title = songTitle,
-                artist = cursor.getString(artist).cleanTag() ?: "Unknown Artist",
+                artist = artistName,
                 thumbnailUrl = trackArtworkUrl(contentUri),
                 durationText = durationMs.takeIf { it > 0 }?.let { formatDuration(it) },
-                albumName = cursor.getString(album).cleanTag(),
+                artistId = LocalGroups.artistPageId("local:all", artistName),
+                albumId = albumName?.let { LocalGroups.albumPageId("local:all", it) },
+                albumName = albumName,
                 localUri = contentUri,
                 localPath = cursor.getString(data),
                 localDateAddedSeconds = cursor.getLong(dateAdded),
                 localDateModifiedSeconds = cursor.getLong(dateModified),
                 trackNumber = trackNumber,
+                genre = genreName,
             )
         }
     }
@@ -424,7 +483,7 @@ object LocalMediaRepository {
                 Triple(MediaStore.getMediaUri(context, uri) ?: return@runCatching null, null, null)
             else -> return@runCatching null
         }
-        resolver.query(target, AUDIO_PROJECTION, selection, args, null)?.use { cursor ->
+        resolver.query(target, audioProjection(), selection, args, null)?.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
             val videoIdByUri = Downloads.saved.value.entries.associate { (id, saved) -> saved to id }
             AudioColumns(cursor).song(cursor, videoIdByUri)
@@ -523,6 +582,7 @@ object LocalMediaRepository {
         var title = fileName.substringBeforeLast(".")
         var artist = "Unknown Artist"
         var albumName: String? = null
+        var genreName: String? = null
         var durationText: String? = null
         var trackNumber: Int? = null
         var embeddedArt: String? = null
@@ -534,12 +594,14 @@ object LocalMediaRepository {
                 val metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 val metaArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
                 val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                val metaGenre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
                 val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 val metaTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
 
                 if (!metaTitle.isNullOrBlank()) title = metaTitle
                 if (!metaArtist.isNullOrBlank()) artist = metaArtist
                 albumName = metaAlbum.cleanTag()
+                genreName = metaGenre.cleanTag()
                 if (metaDur != null && metaDur > 0) durationText = formatDuration(metaDur)
                 trackNumber = trackNumberFromTag(metaTrack)
                 // The cover is in the file; nothing else will say so for a file
@@ -553,17 +615,21 @@ object LocalMediaRepository {
             }
         }
 
+        val resolvedAlbum = albumName ?: scanned?.albumName
         return Song(
             videoId = uriStr,
             title = title,
             artist = artist,
             thumbnailUrl = scanned?.artworkUrl ?: embeddedArt,
             durationText = durationText,
-            albumName = albumName ?: scanned?.albumName,
+            artistId = LocalGroups.artistPageId("local:all", artist),
+            albumId = resolvedAlbum?.let { LocalGroups.albumPageId("local:all", it) },
+            albumName = resolvedAlbum,
             localUri = uriStr,
             localDateAddedSeconds = scanned?.dateAddedSeconds,
             localDateModifiedSeconds = scanned?.dateModifiedSeconds,
             trackNumber = trackNumber,
+            genre = genreName,
         )
     }
 

@@ -60,12 +60,12 @@ object ListeningRecorder {
     fun onSample(song: Song, durationMs: Long) {
         val now = System.currentTimeMillis()
         if (song.videoId != currentId) {
-            // A new track anchors the clock and contributes nothing yet — see
-            // the class note on undercounting.
+            // A new track anchors the clock and immediately records in local recents.
             currentId = song.videoId
             lastSampleAt = now
             playedThisTrack = 0L
             playCounted = false
+            com.music.bitchord.data.LocalRecentsStore.recordPlay(song)
             return
         }
         val step = (now - lastSampleAt).coerceIn(0L, MAX_STEP_MS)
@@ -106,68 +106,7 @@ object ListeningRecorder {
         ListeningStats.flush()
     }
 
-    // ── Filling in what the queue didn't carry ──────────────────────────────
-
-    /**
-     * What a lookup found out about a track, by video id.
-     *
-     * ## Why a lookup is needed at all
-     *
-     * Most tracks reach the player without an album. A row off the home feed,
-     * a search hit, an AutoPlay suggestion — none of them state one, because
-     * nothing on those surfaces draws one. That is invisible everywhere else in
-     * the app and fatal here: an album chart counted off what the queue carries
-     * is empty for almost everybody, and the artist rows have no page to open.
-     *
-     * The player already asks this same question, but only while its screen is
-     * up (see MainActivity's `links`), so listening with the phone in a pocket —
-     * which is most listening — would be exactly the listening that went
-     * uncredited.
-     *
-     * One request per track, kept for the life of the process, and the answer is
-     * cached a second time by the repository itself.
-     */
-    private val extras = ConcurrentHashMap<String, Song>()
-
-    /** Ids already sent for, so a track on repeat is asked about once. */
-    private val asked = ConcurrentHashMap.newKeySet<String>()
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    /**
-     * [song] with whatever the lookup has found so far.
-     *
-     * Returns the song unchanged while the request is in flight rather than
-     * holding the sample back: a few seconds filed without an album is a few
-     * seconds missing from the album chart, and blocking the sampler on a
-     * network call would be a few seconds missing from everything.
-     */
-    private fun enriched(song: Song): Song {
-        extras[song.videoId]?.let { extra ->
-            return song.copy(
-                artistId = song.artistId ?: extra.artistId,
-                albumId = song.albumId ?: extra.albumId,
-                albumName = song.albumName ?: extra.albumName,
-                // A queue rebuilt from storage can drop the flag; the track's
-                // own watch entry states it again. An episode has no album,
-                // so it always reaches this lookup.
-                isPodcast = song.isPodcast || extra.isPodcast,
-            )
-        }
-        if (song.albumName != null && song.artistId != null) return song
-        // Only tracks YouTube can answer for. A file on the device and a
-        // source-module track both carry ids this endpoint has never heard of,
-        // and asking would be a failed request per play, forever.
-        if (song.localUri != null || song.videoId.length != YOUTUBE_ID_LENGTH) return song
-        if (asked.add(song.videoId)) {
-            scope.launch {
-                YtMusicRepository.trackLinks(song.videoId).getOrNull()?.let {
-                    extras[song.videoId] = it
-                }
-            }
-        }
-        return song
-    }
+    private fun enriched(song: Song): Song = song
 
     /**
      * The most a single tick may contribute.

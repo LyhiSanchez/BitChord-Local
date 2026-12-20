@@ -192,11 +192,6 @@ object ListeningStats {
             // anyone listens to music by: its minutes stay on the track (and
             // in the totals below) but go to no artist or album chart.
             primaryArtist(song.artist)?.takeUnless { song.isPodcast }?.let { name ->
-                // Asked here rather than in the recorder, because here is where
-                // the credit has already been reduced to a person: asking about
-                // "Cheema Y & Gur Sidhu" gets a picture of nobody and a genre of
-                // nothing.
-                ArtistFacts.noticed(name)
                 val artist = bucket.artists.getOrPut(name.lowercase(Locale.ROOT)) {
                     NameEntry(name = name, art = song.thumbnailUrl)
                 }
