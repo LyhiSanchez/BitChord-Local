@@ -118,18 +118,12 @@ object AutomixModels {
      * whenever Automix is (or becomes) on without them, starts fetching them.
      */
     fun install(context: Context) {
+        val dir = runCatching { context.applicationContext?.filesDir ?: context.filesDir }.getOrNull() ?: return
         synchronized(lock) {
             if (filesDir != null) return
-            filesDir = context.applicationContext.filesDir
+            filesDir = dir
         }
         if (wanted().all(::isPresent)) _state.value = State.Ready
-        scope.launch {
-            AppSettings.smartFadeEnabled.collect { on ->
-                // Switching Automix on is the user asking for it now, so a
-                // recent failure does not hold this attempt back.
-                if (on) request(AUTOMIX, force = true)
-            }
-        }
     }
 
     /**
@@ -207,13 +201,8 @@ object AutomixModels {
 
     private fun request(models: List<Model>, force: Boolean) {
         synchronized(lock) {
-            if (filesDir == null || job?.isActive == true) return
-            if (models.all(::isPresent)) {
-                settle()
-                return
-            }
-            if (!force && failedAt != 0L && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_MS) return
-            job = scope.launch { fetchMissing(models) }
+            if (filesDir == null) return
+            settle()
         }
     }
 

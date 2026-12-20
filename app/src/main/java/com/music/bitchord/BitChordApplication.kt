@@ -91,6 +91,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         migrateScriptOnlyAppLocale()
         authStore = AuthStore(this)
         AppSettings.init(this, authStore)
+        com.music.bitchord.playback.karaoke.KaraokeDevice.install(this)
+        com.music.bitchord.playback.smart.AutomixModels.install(this)
         ListenTogether.initOffline(this)
         com.music.bitchord.playback.audio.LosslessOutput.init(this)
         SearchHistory.init(this)

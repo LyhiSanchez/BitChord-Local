@@ -931,8 +931,10 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Automix's DSP analyzer — see [com.music.bitchord.playback.smart.TrackAnalyzer]. */
-    private val trackAnalyzer = com.music.bitchord.playback.smart.TrackAnalyzer(this, AudioCache)
+    /** Automix's DSP analyzer — lazy so it never touches Service Context before attachBaseContext(). */
+    private val trackAnalyzerLazy = lazy { com.music.bitchord.playback.smart.TrackAnalyzer(this, AudioCache) }
+    private val trackAnalyzer: com.music.bitchord.playback.smart.TrackAnalyzer
+        get() = trackAnalyzerLazy.value
 
     /** Buzzes when playback pauses, resumes or moves to another track. */
     private val playbackHaptics by lazy { hapticsFor(this) }
@@ -8712,7 +8714,7 @@ class PlaybackService : MediaLibraryService() {
         serviceLyricsJob = null
         serviceLyrics = null
         cancelPrefetch()
-        trackAnalyzer.release()
+        if (trackAnalyzerLazy.isInitialized()) trackAnalyzer.release()
         loudnessRetryJob?.cancel()
         // The YouTube Music history entry for whatever was playing, closed out
         // on the same terms as the ListenBrainz submit below: a swipe-away never

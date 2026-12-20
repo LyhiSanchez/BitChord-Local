@@ -135,4 +135,11 @@ class LocalHomeBuilderTest {
             CrashRecorder.isUnexpectedCrashReason(android.app.ApplicationExitInfo.REASON_USER_REQUESTED),
         )
     }
+
+    @Test
+    fun automixModelsInstallSafeOnUnattachedContext() {
+        // Mirrors Service.<init>() before attachBaseContext(), where getApplicationContext() throws NPE.
+        val unattached = android.content.ContextWrapper(null)
+        com.music.bitchord.playback.smart.AutomixModels.install(unattached)
+    }
 }
