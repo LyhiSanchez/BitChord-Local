@@ -143,10 +143,9 @@ fun GlassNavBar(
     // handler out of the key.
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
-    // Search is the odd one out when collapsed: a circle of its own at the end
-    // of the row. It is the last tab in BitChord's order, which is where the
-    // shape wants it anyway. Expanded, it is folded back into the pill.
-    val standaloneIndex = tabs.lastIndex
+    // All 4 tabs (Home, Explore, Library, Playlists) share the pill evenly now
+    // that Search lives inside Library instead of as a detached circle.
+    val standaloneIndex = -1
 
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
     // the three surfaces gets its own glass modifier and so its own shape cache.
@@ -518,7 +517,7 @@ private val INLINE_SPACING = 14.dp
  * one, 48 — a 28dp glyph in 10dp of padding — so the one folds onto the
  * other's centre line.
  */
-private val INLINE_LIFT = 7.dp
+private val INLINE_LIFT = 11.dp
 
 /**
  * The accessory's type, measured off Apple's, collapsed and expanded alike:

@@ -528,6 +528,8 @@ fun TopBarAccountButton(
     account: Account?,
     onClick: () -> Unit,
     onSwipeProfile: ((forward: Boolean) -> Boolean)? = null,
+    localPhotoUri: String? = null,
+    localDisplayName: String = "",
     modifier: Modifier = Modifier,
 ) {
     val translation = remember { Animatable(0f) }
@@ -553,11 +555,17 @@ fun TopBarAccountButton(
                 )
             },
     ) {
-        val photo = account?.thumbnailUrl
+        val photo = localPhotoUri?.takeIf { it.isNotBlank() } ?: account?.thumbnailUrl
+        val initials = localDisplayName.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotEmpty() }
+            .take(2)
+            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+            .joinToString("")
         if (photo != null) {
             AsyncImage(
                 model = photo,
-                contentDescription = stringResource(R.string.switch_account),
+                contentDescription = stringResource(R.string.profile_title),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(AVATAR_SIZE)
@@ -573,12 +581,21 @@ fun TopBarAccountButton(
                     .thumbnailBorder(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Rounded.Person,
-                    contentDescription = stringResource(R.string.switch_account),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
+                if (initials.isNotEmpty()) {
+                    Text(
+                        text = initials,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.W700),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
+                } else {
+                    Icon(
+                        Icons.Rounded.Person,
+                        contentDescription = stringResource(R.string.profile_title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

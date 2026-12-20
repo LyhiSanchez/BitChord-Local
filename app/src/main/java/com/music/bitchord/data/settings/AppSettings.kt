@@ -203,6 +203,31 @@ fun isLightAccentColor(argb: Long): Boolean {
     return luminance > 0.56
 }
 
+const val DEFAULT_REPLAY_BRAND_LABEL = "BitChord"
+
+/** Returns the configured Replay brand label, falling back to `"BitChord"` when blank. */
+fun effectiveReplayBrandLabel(raw: String?): String =
+    raw?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_REPLAY_BRAND_LABEL
+
+/** Normalizes a local username handle (strips leading `@`, spaces, and keeps a clean handle). */
+fun normalizeProfileUsername(raw: String): String {
+    val clean = raw.trim().removePrefix("@").replace(Regex("\\s+"), "")
+    return clean.take(24)
+}
+
+/** Formats a short stable local ID such as `BCL-4F8A2C`. */
+fun generateLocalProfileId(): String {
+    val chars = "0123456789ABCDEF"
+    val code = buildString {
+        repeat(6) { append(chars[(kotlin.random.Random.nextInt(chars.length))]) }
+    }
+    return "BCL-$code"
+}
+
+/** Formats the join date as `MMM yyyy` (e.g., `Dec 2026`). */
+fun formatProfileJoinDate(timestampMs: Long = System.currentTimeMillis()): String =
+    java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(timestampMs))
+
 /**
  * Which of the equaliser's two tabs is driving the sound.
  *
@@ -556,6 +581,12 @@ object AppSettings {
     val appFont = MutableStateFlow(AppFont.DEFAULT)
     val accentColor = MutableStateFlow(AccentColorPreset.CORAL)
     val customAccentHex = MutableStateFlow(DEFAULT_CUSTOM_ACCENT_HEX)
+    val profileDisplayName = MutableStateFlow("")
+    val profileUsername = MutableStateFlow("")
+    val profilePhotoUri = MutableStateFlow<String?>(null)
+    val profileLocalId = MutableStateFlow("BCL-LOCAL")
+    val profileJoinDate = MutableStateFlow(formatProfileJoinDate())
+    val replayBrandLabel = MutableStateFlow(DEFAULT_REPLAY_BRAND_LABEL)
 
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
@@ -1335,6 +1366,22 @@ object AppSettings {
             ?.let(::parseAccentHex)
             ?.let(::formatAccentHex)
             ?: DEFAULT_CUSTOM_ACCENT_HEX
+        profileDisplayName.value = prefs.getString(KEY_PROFILE_DISPLAY_NAME, null).orEmpty()
+        profileUsername.value = prefs.getString(KEY_PROFILE_USERNAME, null).orEmpty()
+        profilePhotoUri.value = prefs.getString(KEY_PROFILE_PHOTO_URI, null)?.takeIf { it.isNotBlank() }
+        val existingId = prefs.getString(KEY_PROFILE_LOCAL_ID, null)?.takeIf { it.isNotBlank() }
+        val existingJoin = prefs.getString(KEY_PROFILE_JOIN_DATE, null)?.takeIf { it.isNotBlank() }
+        val resolvedId = existingId ?: generateLocalProfileId()
+        val resolvedJoin = existingJoin ?: formatProfileJoinDate()
+        if (existingId == null || existingJoin == null) {
+            prefs.edit()
+                .putString(KEY_PROFILE_LOCAL_ID, resolvedId)
+                .putString(KEY_PROFILE_JOIN_DATE, resolvedJoin)
+                .apply()
+        }
+        profileLocalId.value = resolvedId
+        profileJoinDate.value = resolvedJoin
+        replayBrandLabel.value = effectiveReplayBrandLabel(prefs.getString(KEY_REPLAY_BRAND_LABEL, null))
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
@@ -1830,6 +1877,36 @@ object AppSettings {
             .putString(KEY_ACCENT_COLOR, AccentColorPreset.CUSTOM.name)
             .apply()
         return true
+    }
+
+    fun setProfileIdentity(displayName: String, username: String) {
+        val cleanName = displayName.trim().take(40)
+        val cleanUser = normalizeProfileUsername(username)
+        profileDisplayName.value = cleanName
+        profileUsername.value = cleanUser
+        prefs.edit()
+            .putString(KEY_PROFILE_DISPLAY_NAME, cleanName)
+            .putString(KEY_PROFILE_USERNAME, cleanUser)
+            .apply()
+    }
+
+    fun setProfilePhotoUri(uriString: String?) {
+        val normalized = uriString?.trim()?.takeIf { it.isNotEmpty() }
+        profilePhotoUri.value = normalized
+        prefs.edit().apply {
+            if (normalized != null) putString(KEY_PROFILE_PHOTO_URI, normalized)
+            else remove(KEY_PROFILE_PHOTO_URI)
+        }.apply()
+    }
+
+    fun setReplayBrandLabel(raw: String) {
+        val trimmed = raw.trim().take(28)
+        val effective = effectiveReplayBrandLabel(trimmed)
+        replayBrandLabel.value = effective
+        prefs.edit().apply {
+            if (trimmed.isEmpty()) remove(KEY_REPLAY_BRAND_LABEL)
+            else putString(KEY_REPLAY_BRAND_LABEL, trimmed)
+        }.apply()
     }
 
     fun setReduceAnimation(value: Boolean) {
@@ -2819,6 +2896,12 @@ object AppSettings {
     private const val KEY_APP_FONT = "app_font"
     private const val KEY_ACCENT_COLOR = "accent_color"
     private const val KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
+    private const val KEY_PROFILE_DISPLAY_NAME = "profile_display_name"
+    private const val KEY_PROFILE_USERNAME = "profile_username"
+    private const val KEY_PROFILE_PHOTO_URI = "profile_photo_uri"
+    private const val KEY_PROFILE_LOCAL_ID = "profile_local_id"
+    private const val KEY_PROFILE_JOIN_DATE = "profile_join_date"
+    private const val KEY_REPLAY_BRAND_LABEL = "replay_brand_label"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION = "auto_play_on_bluetooth_connection"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"

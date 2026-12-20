@@ -450,8 +450,9 @@ private fun YearChrome(
                 modifier = Modifier.size(width = 26.dp, height = 17.dp),
             )
             Spacer(Modifier.width(7.dp))
+            val brandLabel by com.music.bitchord.data.settings.AppSettings.replayBrandLabel.collectAsStateWithLifecycle()
             Text(
-                text = "BitChord",
+                text = brandLabel,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.W700,
                 color = Color.White.copy(alpha = 0.9f),

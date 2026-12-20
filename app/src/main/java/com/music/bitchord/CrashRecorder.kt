@@ -103,7 +103,8 @@ object CrashRecorder {
             val lastSeen = prefs.getLong(KEY_LAST_SEEN_EXIT_TS, 0L)
             val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 5)
             val crash = exits.firstOrNull { info ->
-                info.timestamp > lastSeen && isUnexpectedCrashReason(info.reason)
+                info.timestamp > lastSeen &&
+                    isUnexpectedCrashReason(info.reason, info.status, info.description)
             } ?: return null
 
             val trace = runCatching {
@@ -130,16 +131,46 @@ object CrashRecorder {
         }.getOrNull()
     }
 
-    internal fun isUnexpectedCrashReason(reason: Int): Boolean = when (reason) {
-        ApplicationExitInfo.REASON_CRASH,
-        ApplicationExitInfo.REASON_CRASH_NATIVE,
-        ApplicationExitInfo.REASON_ANR,
-        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
-        ApplicationExitInfo.REASON_OTHER,
-        ApplicationExitInfo.REASON_SIGNALED,
-        -> true
-        else -> false
+    internal fun isUnexpectedCrashReason(reason: Int): Boolean =
+        isUnexpectedCrashReason(reason = reason, status = 0, description = null)
+
+    internal fun isUnexpectedCrashReason(
+        reason: Int,
+        status: Int,
+        description: String?,
+    ): Boolean {
+        if (isNormalExitDescription(description)) return false
+        return when (reason) {
+            ApplicationExitInfo.REASON_CRASH,
+            ApplicationExitInfo.REASON_CRASH_NATIVE,
+            ApplicationExitInfo.REASON_ANR,
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+            ApplicationExitInfo.REASON_SIGNALED,
+            -> true
+            // REASON_OTHER (13) is used by Xiaomi/HyperOS and other OEMs for
+            // Recents swipe-away kills (e.g. "SwipeUpClean", status=0).
+            ApplicationExitInfo.REASON_OTHER -> false
+            else -> false
+        }
     }
+
+    internal fun isNormalExitDescription(description: String?): Boolean {
+        val text = description?.trim()?.lowercase(Locale.ROOT) ?: return false
+        if (text.isEmpty()) return false
+        return NON_CRASH_DESCRIPTION_MARKERS.any { marker -> marker in text }
+    }
+
+    private val NON_CRASH_DESCRIPTION_MARKERS = listOf(
+        "swipeupclean",
+        "onekeyclean",
+        "remove task",
+        "removetask",
+        "clear task",
+        "user request",
+        "stop task",
+        "swipe",
+        "from recents",
+    )
 
     private fun reasonName(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_CRASH -> "CRASH"

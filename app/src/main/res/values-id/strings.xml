@@ -1727,4 +1727,27 @@
     <string name="accent_preset_custom">Kustom</string>
     <string name="accent_custom_hex_hint">Kode hex (mis. #FA2D48)</string>
     <string name="accent_apply">Terapkan</string>
+    <string name="profile_title">Profil</string>
+    <string name="local_profile_default_name">Pendengar Lokal</string>
+    <string name="profile_card_tap_hint">Ubah nama, username &amp; foto</string>
+    <string name="profile_change_photo">Ubah foto</string>
+    <string name="profile_remove_photo">Hapus</string>
+    <string name="profile_photo_updated">Foto profil diperbarui</string>
+    <string name="profile_photo_removed">Foto profil dihapus</string>
+    <string name="profile_photo_save_failed">Gagal menyimpan foto profil</string>
+    <string name="profile_identity_header">Identitas</string>
+    <string name="profile_display_name">Nama tampilan</string>
+    <string name="profile_username">Username</string>
+    <string name="profile_save">Simpan profil</string>
+    <string name="profile_saved">Profil disimpan</string>
+    <string name="profile_details_header">Kartu ID Lokal</string>
+    <string name="profile_local_id">ID Lokal</string>
+    <string name="profile_joined">Bergabung</string>
+    <string name="profile_mode_label">Mode pemutaran</string>
+    <string name="profile_mode_offline">100% Offline</string>
+    <string name="replay_brand_label_title">Label merek Replay</string>
+    <string name="replay_brand_label_subtitle">Ditampilkan di header &amp; cerita Replay 2026 (%1$s)</string>
+    <string name="replay_brand_label_preview">Pratinjau: 2026 Anda di %1$s</string>
+    <string name="replay_brand_label_saved">Label merek Replay diperbarui</string>
+    <string name="replay_brand_label_reset">Reset ke BitChord</string>
 </resources>

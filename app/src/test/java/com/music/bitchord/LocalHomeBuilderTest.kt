@@ -237,4 +237,55 @@ class LocalHomeBuilderTest {
         org.junit.Assert.assertFalse(com.music.bitchord.data.settings.isLightAccentColor(0xFF000000L))
         org.junit.Assert.assertFalse(com.music.bitchord.data.settings.isLightAccentColor(0xFFFA2D48L))
     }
+
+    @Test
+    fun crashRecorderIgnoresSwipeUpCleanAndReasonOther() {
+        org.junit.Assert.assertFalse(
+            CrashRecorder.isUnexpectedCrashReason(
+                reason = android.app.ApplicationExitInfo.REASON_OTHER,
+                status = 0,
+                description = "SwipeUpClean",
+            ),
+        )
+        org.junit.Assert.assertFalse(
+            CrashRecorder.isUnexpectedCrashReason(
+                reason = android.app.ApplicationExitInfo.REASON_OTHER,
+                status = 0,
+                description = null,
+            ),
+        )
+        org.junit.Assert.assertFalse(
+            CrashRecorder.isUnexpectedCrashReason(
+                reason = android.app.ApplicationExitInfo.REASON_SIGNALED,
+                status = 0,
+                description = "OneKeyClean",
+            ),
+        )
+        assertTrue(
+            CrashRecorder.isUnexpectedCrashReason(
+                reason = android.app.ApplicationExitInfo.REASON_CRASH,
+                status = 0,
+                description = "java.lang.RuntimeException",
+            ),
+        )
+        assertTrue(
+            CrashRecorder.isUnexpectedCrashReason(
+                reason = android.app.ApplicationExitInfo.REASON_ANR,
+                status = 0,
+                description = "Input dispatching timed out",
+            ),
+        )
+    }
+
+    @Test
+    fun profileHelpersAndReplayBrandLabelFallback() {
+        assertEquals("BitChord", com.music.bitchord.data.settings.effectiveReplayBrandLabel(""))
+        assertEquals("BitChord", com.music.bitchord.data.settings.effectiveReplayBrandLabel("   "))
+        assertEquals("BitChord", com.music.bitchord.data.settings.effectiveReplayBrandLabel(null))
+        assertEquals("MyMusic", com.music.bitchord.data.settings.effectiveReplayBrandLabel("  MyMusic  "))
+
+        assertEquals("audiophile", com.music.bitchord.data.settings.normalizeProfileUsername("  @audio phile  "))
+        val localId = com.music.bitchord.data.settings.generateLocalProfileId()
+        assertTrue(localId.startsWith("BCL-") && localId.length == 10)
+    }
 }

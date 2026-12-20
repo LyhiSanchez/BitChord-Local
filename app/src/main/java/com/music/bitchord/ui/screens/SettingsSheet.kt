@@ -241,6 +241,8 @@ fun SettingsScreen(
     onOpenSection: (SettingsCategory) -> Unit = {},
     /** Opens a choice with more options than its row can show, as a page. */
     onOpenChoice: (SettingsChoiceKind) -> Unit = {},
+    /** Opens the local Profile / ID Card editor. */
+    onOpenProfile: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -486,6 +488,19 @@ fun SettingsScreen(
     ) {
         SettingsPageTitle(stringResource(section?.title ?: R.string.settings))
         if (section == null) {
+            val profileName by AppSettings.profileDisplayName.collectAsStateWithLifecycle()
+            val profileUsername by AppSettings.profileUsername.collectAsStateWithLifecycle()
+            val profilePhoto by AppSettings.profilePhotoUri.collectAsStateWithLifecycle()
+            val profileId by AppSettings.profileLocalId.collectAsStateWithLifecycle()
+            val profileJoined by AppSettings.profileJoinDate.collectAsStateWithLifecycle()
+            ProfileIdBannerCard(
+                displayName = profileName,
+                username = profileUsername,
+                photoUri = profilePhoto,
+                localId = profileId,
+                joinDate = profileJoined,
+                onClick = onOpenProfile,
+            )
             SearchField(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
@@ -1688,6 +1703,82 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.replay_subtitle),
                     onClick = onOpenReplay,
                 )
+            }
+            val replayBrandTitle = stringResource(R.string.replay_brand_label_title)
+            val replayBrandLabel by AppSettings.replayBrandLabel.collectAsStateWithLifecycle()
+            row(replayBrandTitle, "replay", "2026", "brand", "label", "bitchord", "title", "name", "custom") {
+                var brandDraft by rememberSaveable(replayBrandLabel) { mutableStateOf(replayBrandLabel) }
+                SettingsRow(
+                    icon = SfIcons.Draw,
+                    title = replayBrandTitle,
+                    subtitle = stringResource(R.string.replay_brand_label_subtitle, replayBrandLabel),
+                    value = replayBrandLabel,
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                ) {
+                    val previewText = stringResource(
+                        R.string.replay_brand_label_preview,
+                        com.music.bitchord.data.settings.effectiveReplayBrandLabel(brandDraft),
+                    )
+                    Text(
+                        text = previewText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedTextField(
+                            value = brandDraft,
+                            onValueChange = { if (it.length <= 28) brandDraft = it },
+                            singleLine = true,
+                            placeholder = { Text(com.music.bitchord.data.settings.DEFAULT_REPLAY_BRAND_LABEL) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable {
+                                    AppSettings.setReplayBrandLabel(brandDraft)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.replay_brand_label_saved),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.accent_apply),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (replayBrandLabel != com.music.bitchord.data.settings.DEFAULT_REPLAY_BRAND_LABEL) {
+                        Text(
+                            text = stringResource(R.string.replay_brand_label_reset),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    brandDraft = com.music.bitchord.data.settings.DEFAULT_REPLAY_BRAND_LABEL
+                                    AppSettings.setReplayBrandLabel("")
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
             val workOutGenresTitle = stringResource(R.string.work_out_genres)
             row(workOutGenresTitle, "genre", "replay") {

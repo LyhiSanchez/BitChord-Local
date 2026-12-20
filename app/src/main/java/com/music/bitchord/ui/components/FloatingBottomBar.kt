@@ -76,7 +76,7 @@ data class BottomTab(
  * Shared with [GlassNavBar], which is meant to measure the same as this bar
  * rather than merely near it.
  */
-internal val PILL_INSET = 4.dp
+internal val PILL_INSET = 5.dp
 
 /**
  * The tab bar's margin at either side of the screen: Apple's is 19pt, wider
@@ -85,10 +85,10 @@ internal val PILL_INSET = 4.dp
 internal val NAV_BAR_GUTTER = 19.dp
 
 /**
- * How far above [floatingBarInsets] the bar sits: on a gesture inset of 15dp
- * this puts its foot 21dp off the screen's edge, where Apple's is.
+ * How far above [floatingBarInsets] the bar sits: on a gesture inset of 16dp
+ * this keeps comfortable breathing room above Android 16's gesture pill.
  */
-internal val NAV_BAR_LIFT = 6.dp
+internal val NAV_BAR_LIFT = 8.dp
 
 /**
  * How far the floating bars stand off the bottom edge: the system navigation
@@ -102,35 +102,27 @@ internal val NAV_BAR_LIFT = 6.dp
 internal val floatingBarInsets: WindowInsets
     @Composable get() = WindowInsets.navigationBars.union(WindowInsets(bottom = GESTURE_BAR_FLOOR))
 
-/** A gesture bar's inset — 45px at the test phone's 3x density. */
-private val GESTURE_BAR_FLOOR = 15.dp
+/** A gesture bar's inset floor for modern edge-to-edge Android 16 gesture navigation. */
+private val GESTURE_BAR_FLOOR = 16.dp
 
 /**
- * Each tab's own vertical padding, and the counterweight to [PILL_INSET].
- *
- * The pill has no height of its own — it is whatever its contents come to — so
- * taking 2dp off the inset above would have shortened the whole bar by 4. The
- * same 2dp is added back here instead, which leaves the bar's outer height
- * exactly where it was and moves the boundary rather than the bar. The two
- * numbers are a pair: change one and the bar's height moves unless the other
- * moves against it.
+ * Each tab's own vertical padding, giving comfortable touch targets across
+ * the 4-tab bar while keeping balanced pill proportions.
  */
-internal val TAB_VERTICAL_PADDING = 6.5.dp
+internal val TAB_VERTICAL_PADDING = 9.dp
 
 /** The gap between a tab's glyph and its label, in both bars. */
-internal val TAB_ICON_LABEL_GAP = 1.dp
+internal val TAB_ICON_LABEL_GAP = 2.dp
 
 /**
- * A tab's glyph box. Apple's glyphs stand 21 to 24pt in a bar 61pt tall, a
- * larger share of it than these had at 25dp in 70; at 28 they come out at
- * Apple's sizes, and with the padding above the bar is 62dp.
+ * Slightly enlarged glyph size for the cleaner 4-tab bottom navigation bar.
  */
-internal val TAB_ICON_SIZE = 28.dp
+internal val TAB_ICON_SIZE = 30.dp
 
-/** A tab's label: Apple's 10pt, letter-spaced as SF Pro Text sets it. */
+/** A tab's label: crisp 10.5sp with gentle tracking. */
 @Composable
 internal fun tabLabelStyle(): TextStyle =
-    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.5.sp)
+    MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, letterSpacing = 0.4.sp)
 
 /**
  * The spring the selection indicator and the tab glyphs both travel on.
@@ -395,6 +387,7 @@ private fun BottomBarItem(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
             .clickable(
