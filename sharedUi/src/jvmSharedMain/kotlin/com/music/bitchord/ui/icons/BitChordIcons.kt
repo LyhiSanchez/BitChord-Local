@@ -232,6 +232,55 @@ object BitChordIcons {
         )
     }
 
+    /**
+     * Solid-weight playlist icon for the bottom navigation bar: three rounded
+     * horizontal track bars paired with a crisp eighth-note glyph on the right.
+     */
+    val TabPlaylists: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_tab_playlists",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 2.4f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(3.5f, 6.2f)
+                lineTo(15.5f, 6.2f)
+                moveTo(3.5f, 11.4f)
+                lineTo(15.5f, 11.4f)
+                moveTo(3.5f, 16.6f)
+                lineTo(11.0f, 16.6f)
+            }
+            path(
+                fill = stroke,
+                stroke = stroke,
+                strokeLineWidth = 0.6f,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Note stem & flag
+                moveTo(16.9f, 9.6f)
+                lineTo(16.9f, 17.6f)
+                curveTo(16.35f, 17.2f, 15.6f, 17.05f, 14.85f, 17.25f)
+                curveTo(13.55f, 17.6f, 12.75f, 18.75f, 13.05f, 19.85f)
+                curveTo(13.35f, 20.95f, 14.65f, 21.55f, 15.95f, 21.2f)
+                curveTo(17.15f, 20.88f, 18.0f, 19.85f, 18.0f, 18.75f)
+                lineTo(18.0f, 12.4f)
+                lineTo(20.6f, 11.75f)
+                curveTo(21.05f, 11.64f, 21.35f, 11.22f, 21.35f, 10.75f)
+                lineTo(21.35f, 9.35f)
+                curveTo(21.35f, 8.82f, 20.85f, 8.45f, 20.32f, 8.58f)
+                lineTo(17.5f, 9.28f)
+                curveTo(17.15f, 9.36f, 16.9f, 9.48f, 16.9f, 9.6f)
+                close()
+            }
+        }.build()
+    }
+
     val TabRadio: ImageVector by lazy {
         ImageVector.Builder(
             name = "bc_tab_radio",

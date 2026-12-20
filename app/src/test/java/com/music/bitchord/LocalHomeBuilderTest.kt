@@ -2,6 +2,7 @@ package com.music.bitchord
 
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.LocalHomeBuilder
+import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -160,5 +161,80 @@ class LocalHomeBuilderTest {
         } finally {
             com.music.bitchord.data.Http.offlineOnly = prev
         }
+    }
+
+    @Test
+    fun offlinePlaylistCustomCoverOverridesFallback() {
+        val track = song("1", "Midnight")
+        val custom = com.music.bitchord.data.OfflinePlaylist(
+            id = "p1",
+            title = "Night Drive",
+            songs = listOf(track),
+            coverUri = "file:///data/user/0/com.music.bitchord.local/files/playlist_covers/p1.jpg",
+        )
+        assertEquals(custom.coverUri, custom.toGroup().thumbnailUrl)
+
+        val fallback = custom.copy(coverUri = null)
+        assertEquals(track.thumbnailUrl, fallback.toGroup().thumbnailUrl)
+
+        val likedNoCover = com.music.bitchord.data.OfflinePlaylist(
+            id = com.music.bitchord.data.OfflinePlaylists.LIKED_ID,
+            title = "Liked songs",
+            songs = listOf(track),
+            coverUri = null,
+        )
+        assertEquals(null, likedNoCover.toGroup().thumbnailUrl)
+
+        val likedWithCover = likedNoCover.copy(coverUri = "file:///covers/liked.jpg")
+        assertEquals("file:///covers/liked.jpg", likedWithCover.toGroup().thumbnailUrl)
+
+        val picks = LocalHomeBuilder.topPicks(
+            songs = listOf(track),
+            recents = emptyList(),
+            mostPlayed = emptyList(),
+            likedSongs = listOf(track),
+            playCounts = emptyMap(),
+            likedCoverUri = "file:///covers/liked.jpg",
+        )
+        val likedPick = picks.firstOrNull { it.browseId == com.music.bitchord.data.OfflinePlaylists.PREFIX + com.music.bitchord.data.OfflinePlaylists.LIKED_ID }
+        assertNotNull(likedPick)
+        assertEquals(listOf("file:///covers/liked.jpg"), likedPick!!.images)
+    }
+
+    @Test
+    fun accentColorParsingResolutionAndContrast() {
+        assertEquals(0xFFFA2D48L, com.music.bitchord.data.settings.parseAccentHex("#fa2d48"))
+        assertEquals(0xFF38BDF8L, com.music.bitchord.data.settings.parseAccentHex("38bdf8"))
+        assertEquals(null, com.music.bitchord.data.settings.parseAccentHex("#12345"))
+        assertEquals(null, com.music.bitchord.data.settings.parseAccentHex("nothex"))
+        assertEquals("#FA2D48", com.music.bitchord.data.settings.formatAccentHex(0xFFFA2D48L))
+
+        assertEquals(
+            0xFFFFFFFFL,
+            com.music.bitchord.data.settings.resolveAccentArgb(
+                com.music.bitchord.data.settings.AccentColorPreset.MONOCHROME,
+                darkTheme = true,
+            ),
+        )
+        assertEquals(
+            0xFF000000L,
+            com.music.bitchord.data.settings.resolveAccentArgb(
+                com.music.bitchord.data.settings.AccentColorPreset.MONOCHROME,
+                darkTheme = false,
+            ),
+        )
+        assertEquals(
+            0xFF10B981L,
+            com.music.bitchord.data.settings.resolveAccentArgb(
+                com.music.bitchord.data.settings.AccentColorPreset.CUSTOM,
+                customHex = "#10b981",
+                darkTheme = true,
+            ),
+        )
+
+        assertTrue(com.music.bitchord.data.settings.isLightAccentColor(0xFFFFFFFFL))
+        assertTrue(com.music.bitchord.data.settings.isLightAccentColor(0xFFFBBF24L))
+        org.junit.Assert.assertFalse(com.music.bitchord.data.settings.isLightAccentColor(0xFF000000L))
+        org.junit.Assert.assertFalse(com.music.bitchord.data.settings.isLightAccentColor(0xFFFA2D48L))
     }
 }

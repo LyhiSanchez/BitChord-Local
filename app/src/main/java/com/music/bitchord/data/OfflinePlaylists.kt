@@ -2,7 +2,12 @@ package com.music.bitchord.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import com.music.bitchord.data.model.Song
+import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +36,8 @@ data class OfflinePlaylist(
     val title: String,
     /** In the order they were added; the newest like first for [LIKED_ID]. */
     val songs: List<Song>,
+    /** Optional user-picked custom cover image stored locally (e.g. file:// URI). */
+    val coverUri: String? = null,
 ) {
     val browseId: String get() = OfflinePlaylists.PREFIX + id
     val isLiked: Boolean get() = id == OfflinePlaylists.LIKED_ID
@@ -162,10 +169,36 @@ object OfflinePlaylists {
         mutate { list -> list.map { if (it.id == id) it.copy(title = title.trim()) else it } }
     }
 
+    fun setCover(browseId: String, coverUri: String?) {
+        val id = browseId.removePrefix(PREFIX)
+        val normalized = coverUri?.trim()?.takeIf { it.isNotEmpty() }
+        var previous: String? = null
+        mutate { list ->
+            list.map {
+                if (it.id == id) {
+                    previous = it.coverUri
+                    it.copy(coverUri = normalized)
+                } else {
+                    it
+                }
+            }
+        }
+        if (previous != null && previous != normalized) {
+            PlaylistCoverStore.deleteCoverFile(previous)
+        }
+    }
+
+    fun clearCover(browseId: String) = setCover(browseId, null)
+
     fun delete(browseId: String) {
         val id = browseId.removePrefix(PREFIX)
         if (id == LIKED_ID) return
-        mutate { list -> list.filterNot { it.id == id } }
+        var removedCover: String? = null
+        mutate { list ->
+            list.firstOrNull { it.id == id }?.let { removedCover = it.coverUri }
+            list.filterNot { it.id == id }
+        }
+        PlaylistCoverStore.deleteCoverFile(removedCover)
     }
 
     private inline fun mutate(change: (List<OfflinePlaylist>) -> List<OfflinePlaylist>) {
@@ -209,10 +242,12 @@ object OfflinePlaylists {
             (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
                 val songs = obj.getJSONArray("songs")
+                val coverUri = if (obj.isNull("coverUri")) null else obj.optString("coverUri").takeIf { it.isNotEmpty() }
                 OfflinePlaylist(
                     id = obj.getString("id"),
                     title = obj.optString("title"),
                     songs = (0 until songs.length()).mapNotNull { songFrom(songs.getJSONObject(it)) },
+                    coverUri = coverUri,
                 )
             }
         }.getOrElse {
@@ -231,7 +266,8 @@ object OfflinePlaylists {
                     JSONObject()
                         .put("id", playlist.id)
                         .put("title", playlist.title)
-                        .put("songs", songs),
+                        .put("songs", songs)
+                        .putOpt("coverUri", playlist.coverUri),
                 )
             }
             prefs.edit().putString(KEY_PLAYLISTS, array.toString()).apply()
@@ -278,15 +314,75 @@ object OfflinePlaylists {
 }
 
 /**
+ * Copies user-selected gallery images into app-private storage so playlist covers
+ * persist cleanly offline across app restarts and Android URI grant expirations.
+ */
+object PlaylistCoverStore {
+    private const val DIR_NAME = "playlist_covers"
+    private const val MAX_DIM_PX = 1024
+
+    fun saveFromUri(context: Context, playlistId: String, sourceUri: Uri): String? = runCatching {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+
+        var sample = 1
+        while (bounds.outWidth / sample > MAX_DIM_PX * 2 || bounds.outHeight / sample > MAX_DIM_PX * 2) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = resolver.openInputStream(sourceUri)?.use {
+            BitmapFactory.decodeStream(it, null, decodeOpts)
+        } ?: return@runCatching null
+
+        val maxSide = maxOf(decoded.width, decoded.height)
+        val finalBitmap = if (maxSide > MAX_DIM_PX) {
+            val scale = MAX_DIM_PX.toFloat() / maxSide.toFloat()
+            val w = (decoded.width * scale).toInt().coerceAtLeast(1)
+            val h = (decoded.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(decoded, w, h, true).also {
+                if (it !== decoded) decoded.recycle()
+            }
+        } else {
+            decoded
+        }
+
+        val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+        val safeId = playlistId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val dest = File(dir, "${safeId}_${System.currentTimeMillis()}.jpg")
+        FileOutputStream(dest).use { out ->
+            finalBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        }
+        finalBitmap.recycle()
+        Uri.fromFile(dest).toString()
+    }.getOrElse {
+        DebugLog.w("BitChord", "Failed to save playlist cover: ${it.message}")
+        null
+    }
+
+    fun deleteCoverFile(uriString: String?) {
+        val uri = uriString?.takeIf { it.startsWith("file://") } ?: return
+        runCatching {
+            val path = Uri.parse(uri).path ?: return@runCatching
+            val file = File(path)
+            if (file.parentFile?.name == DIR_NAME && file.exists()) {
+                file.delete()
+            }
+        }
+    }
+}
+
+/**
  * As the Playlists tab lists it and its page opens — the same [LocalGroup]
- * an album out of the folder is. Liked keeps its heart rather than borrowing
- * the sleeve of whatever was liked last.
+ * an album out of the folder is. Prefers a user-picked custom cover, else
+ * Liked keeps its heart rather than borrowing the sleeve of whatever was liked last.
  */
 fun OfflinePlaylist.toGroup(): LocalGroup = LocalGroup(
     browseId = browseId,
     title = title,
     subtitle = "",
-    thumbnailUrl = if (isLiked) null else songs.firstNotNullOfOrNull { it.thumbnailUrl },
+    thumbnailUrl = coverUri ?: if (isLiked) null else songs.firstNotNullOfOrNull { it.thumbnailUrl },
     type = com.music.bitchord.data.model.BrowseType.PLAYLIST,
     songs = songs,
 )

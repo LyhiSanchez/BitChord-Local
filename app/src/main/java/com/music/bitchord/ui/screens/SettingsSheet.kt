@@ -15,9 +15,15 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.luminance
+import com.music.bitchord.data.settings.AccentColorPreset
+import com.music.bitchord.data.settings.isLightAccentColor
+import com.music.bitchord.data.settings.parseAccentHex
+import com.music.bitchord.data.settings.resolveAccentArgb
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -287,6 +293,8 @@ fun SettingsScreen(
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
+    val accentColor by AppSettings.accentColor.collectAsStateWithLifecycle()
+    val customAccentHex by AppSettings.customAccentHex.collectAsStateWithLifecycle()
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
     val preferUsbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
@@ -1094,6 +1102,21 @@ fun SettingsScreen(
                     selectedIndex = ThemeMode.entries.indexOf(theme),
                     onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            val accentColorTitle = stringResource(R.string.accent_color)
+            row(accentColorTitle, "color", "colour", "accent", "tint", "theme", "coral", "violet", "blue", "mint", "amber", "hex") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = accentColorTitle,
+                    subtitle = stringResource(R.string.accent_color_subtitle),
+                    value = if (accentColor == AccentColorPreset.CUSTOM) customAccentHex else accentColor.localizedLabel(),
+                )
+                AccentColorPicker(
+                    selectedPreset = accentColor,
+                    customHex = customAccentHex,
+                    onSelectPreset = AppSettings::setAccentColor,
+                    onApplyCustomHex = AppSettings::setCustomAccentHex,
                 )
             }
             val fontTitle = stringResource(R.string.font)
@@ -3279,3 +3302,176 @@ internal fun <T> ChoiceGroup(
         }
     }
 }
+
+@Composable
+private fun AccentColorPreset.localizedLabel(): String = when (this) {
+    AccentColorPreset.CORAL -> stringResource(R.string.accent_preset_coral)
+    AccentColorPreset.VIOLET -> stringResource(R.string.accent_preset_violet)
+    AccentColorPreset.SKY_BLUE -> stringResource(R.string.accent_preset_sky)
+    AccentColorPreset.MINT -> stringResource(R.string.accent_preset_mint)
+    AccentColorPreset.AMBER -> stringResource(R.string.accent_preset_amber)
+    AccentColorPreset.MONOCHROME -> stringResource(R.string.accent_preset_monochrome)
+    AccentColorPreset.CUSTOM -> stringResource(R.string.accent_preset_custom)
+}
+
+@Composable
+private fun AccentColorPicker(
+    selectedPreset: AccentColorPreset,
+    customHex: String,
+    onSelectPreset: (AccentColorPreset) -> Unit,
+    onApplyCustomHex: (String) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var showCustomEditor by rememberSaveable { mutableStateOf(selectedPreset == AccentColorPreset.CUSTOM) }
+    var hexInput by rememberSaveable(customHex) { mutableStateOf(customHex) }
+    val parsedPreview = remember(hexInput) { parseAccentHex(hexInput) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = ROW_INSET, vertical = 4.dp),
+        ) {
+            AccentColorPreset.entries.forEach { preset ->
+                val isSelected = preset == selectedPreset
+                val swatchArgb = resolveAccentArgb(preset, customHex, darkTheme)
+                val swatchColor = Color(swatchArgb)
+                val checkTint = if (isLightAccentColor(swatchArgb)) Color.Black else Color.White
+                val ringColor = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            if (preset == AccentColorPreset.CUSTOM) {
+                                showCustomEditor = true
+                                onSelectPreset(AccentColorPreset.CUSTOM)
+                            } else {
+                                showCustomEditor = false
+                                onSelectPreset(preset)
+                            }
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .border(width = 2.dp, color = ringColor, shape = CircleShape)
+                            .padding(4.dp)
+                            .clip(CircleShape)
+                            .then(
+                                when (preset) {
+                                    AccentColorPreset.CUSTOM -> {
+                                        if (isSelected && parseAccentHex(customHex) != null) {
+                                            Modifier.background(swatchColor)
+                                        } else {
+                                            Modifier.background(
+                                                androidx.compose.ui.graphics.Brush.sweepGradient(
+                                                    listOf(
+                                                        Color(0xFFFA2D48),
+                                                        Color(0xFFFBBF24),
+                                                        Color(0xFF34D399),
+                                                        Color(0xFF38BDF8),
+                                                        Color(0xFFA78BFA),
+                                                        Color(0xFFFA2D48),
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    AccentColorPreset.MONOCHROME -> Modifier
+                                        .background(swatchColor)
+                                        .border(
+                                            width = 1.dp,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            shape = CircleShape,
+                                        )
+                                    else -> Modifier.background(swatchColor)
+                                },
+                            ),
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = stringResource(R.string.selected),
+                                tint = checkTint,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = preset.localizedLabel(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onBackground
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        if (showCustomEditor || selectedPreset == AccentColorPreset.CUSTOM) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = ROW_INSET, end = ROW_INSET, top = 8.dp, bottom = 12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(parsedPreview?.let(::Color) ?: MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                )
+                OutlinedTextField(
+                    value = hexInput,
+                    onValueChange = { next ->
+                        if (next.length <= 7) hexInput = next
+                    },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.accent_custom_hex_hint)) },
+                    modifier = Modifier.weight(1f),
+                )
+                val previewArgb = parsedPreview
+                val applyEnabled = previewArgb != null
+                val buttonFill = if (previewArgb != null) Color(previewArgb) else MaterialTheme.colorScheme.surfaceVariant
+                val buttonInk = if (previewArgb != null) {
+                    if (isLightAccentColor(previewArgb)) Color.Black else Color.White
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(buttonFill)
+                        .clickable(enabled = applyEnabled) {
+                            onApplyCustomHex(hexInput)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.accent_apply),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = buttonInk,
+                        maxLines = 1,
+                    )
+                }
+            }
+        } else {
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+

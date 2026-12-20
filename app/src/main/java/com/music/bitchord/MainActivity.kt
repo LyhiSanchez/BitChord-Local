@@ -382,6 +382,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.bitchord.ui.screens.localizedLabel
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.PlaylistCoverStore
+import com.music.bitchord.ui.screens.PlaylistsScreen
 import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
@@ -470,6 +472,8 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
+            val accentPreset by AppSettings.accentColor.collectAsStateWithLifecycle()
+            val customAccentHex by AppSettings.customAccentHex.collectAsStateWithLifecycle()
             val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
             val iosOverscrollFactory = rememberIosOverscrollFactory()
@@ -483,7 +487,12 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            BitChordTheme(darkTheme = darkTheme, font = appFont) {
+            BitChordTheme(
+                darkTheme = darkTheme,
+                font = appFont,
+                accentPreset = accentPreset,
+                customAccentHex = customAccentHex,
+            ) {
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for BitChord, is a page that
                 // paints no background of its own. Everywhere a page is not
@@ -1325,6 +1334,7 @@ private fun BitChordApp(
     val homeListState = rememberLazyListState()
     val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
+    val playlistsListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
@@ -1333,12 +1343,14 @@ private fun BitChordApp(
     val currentListState = when (selectedTab) {
         TAB_HOME -> homeListState
         TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
+        TAB_PLAYLISTS -> playlistsListState
         TAB_LIBRARY -> libraryListState
         else -> searchListState
     }
 
     val homePull = rememberPullToRefreshState()
     val explorePull = rememberPullToRefreshState()
+    val playlistsPull = rememberPullToRefreshState()
     val libraryPull = rememberPullToRefreshState()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val currentFeed = when {
@@ -1435,6 +1447,7 @@ private fun BitChordApp(
     val homeLabel = stringResource(R.string.home)
     val playLabel = stringResource(R.string.play)
     val exploreLabel = stringResource(R.string.explore)
+    val playlistsLabel = stringResource(R.string.playlists)
     val libraryLabel = stringResource(R.string.library)
     val searchLabel = stringResource(R.string.search)
     val historyLabel = stringResource(R.string.history)
@@ -1442,10 +1455,11 @@ private fun BitChordApp(
     val queueLabel = stringResource(R.string.queue)
     val sharedLinkLabel = stringResource(R.string.shared_link)
     val openedFileLabel = stringResource(R.string.opened_file)
-    val tabs = remember(homeLabel, exploreLabel, libraryLabel, searchLabel) {
+    val tabs = remember(homeLabel, exploreLabel, playlistsLabel, libraryLabel, searchLabel) {
         listOf(
             BottomTab(homeLabel, BitChordIcons.Home),
             BottomTab(exploreLabel, BitChordIcons.TabExplore),
+            BottomTab(playlistsLabel, BitChordIcons.TabPlaylists),
             BottomTab(libraryLabel, BitChordIcons.TabLibrary),
             BottomTab(searchLabel, BitChordIcons.TabSearch),
         )
@@ -2306,6 +2320,32 @@ private fun BitChordApp(
         } else {
             Toast.makeText(context, context.getString(R.string.storage_required_read), Toast.LENGTH_SHORT).show()
         }
+    }
+    var coverPickerTargetBrowseId by remember { mutableStateOf<String?>(null) }
+    val playlistCoverLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        val targetBrowseId = coverPickerTargetBrowseId
+        coverPickerTargetBrowseId = null
+        if (uri != null && targetBrowseId != null) {
+            val playlistId = targetBrowseId.removePrefix(OfflinePlaylists.PREFIX)
+            scope.launch {
+                val savedUri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    PlaylistCoverStore.saveFromUri(context, playlistId, uri)
+                }
+                if (savedUri != null) {
+                    OfflinePlaylists.setCover(targetBrowseId, savedUri)
+                    viewModel.updateDetailThumbnail(targetBrowseId, savedUri)
+                    showQueueNotice(context.getString(R.string.cover_updated))
+                } else {
+                    showQueueNotice(context.getString(R.string.cover_save_failed))
+                }
+            }
+        }
+    }
+    val launchPlaylistCoverPicker: (String) -> Unit = { browseId ->
+        coverPickerTargetBrowseId = browseId
+        playlistCoverLauncher.launch("image/*")
     }
     val mediaPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -3617,6 +3657,11 @@ private fun BitChordApp(
                                     } else {
                                         null
                                     },
+                                    onEditCover = if (OfflinePlaylists.isOfflinePlaylist(page.browseId)) {
+                                        { launchPlaylistCoverPicker(page.browseId) }
+                                    } else {
+                                        null
+                                    },
                                 )
                             } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                                 TAB_HOME -> HomeScreen(
@@ -3725,6 +3770,46 @@ private fun BitChordApp(
                                     refreshing = MainViewModel.Feed.EXPLORE in refreshing,
                                     onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
                                     pullState = explorePull,
+                                    contentPadding = listPadding,
+                                )
+                                TAB_PLAYLISTS -> PlaylistsScreen(
+                                    playlists = offlinePlaylists,
+                                    viewType = localMusicViewType,
+                                    onViewTypeChange = AppSettings::setLocalMusicViewType,
+                                    onCreatePlaylist = { creatingOfflinePlaylist = true },
+                                    onOpenPlaylist = { playlist ->
+                                        val group = playlist.toGroup()
+                                        viewModel.openLocalGroup(group)
+                                    },
+                                    onPlaylistMenu = { playlist ->
+                                        val group = playlist.toGroup()
+                                        openBrowseMenu(
+                                            BrowseTarget(
+                                                browseId = group.browseId,
+                                                title = group.title,
+                                                subtitle = group.subtitle,
+                                                thumbnailUrl = group.thumbnailUrl,
+                                                type = group.type,
+                                                songs = group.songs,
+                                            ),
+                                        )
+                                    },
+                                    onPlayPlaylist = { playlist ->
+                                        if (playlist.songs.isNotEmpty()) {
+                                            playFrom(
+                                                playlist.songs,
+                                                0,
+                                                QueueSource(playlist.title, PlaybackSourceType.BROWSE, playlist.browseId),
+                                            )
+                                        }
+                                    },
+                                    onEditCover = { playlist ->
+                                        launchPlaylistCoverPicker(playlist.browseId)
+                                    },
+                                    refreshing = MainViewModel.Feed.LIBRARY in refreshing,
+                                    onRefresh = { viewModel.refreshLocalLibrary() },
+                                    pullState = playlistsPull,
+                                    listState = playlistsListState,
                                     contentPadding = listPadding,
                                 )
                                 TAB_SEARCH -> SearchScreen(
@@ -5185,7 +5270,7 @@ private fun BitChordApp(
                             playlist.songs.size,
                             playlist.songs.size,
                         ),
-                        thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                        thumbnailUrl = playlist.coverUri ?: playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
                             .takeUnless { playlist.isLiked },
                     )
                 }
@@ -5237,7 +5322,7 @@ private fun BitChordApp(
                             playlist.songs.size,
                             playlist.songs.size,
                         ),
-                        thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                        thumbnailUrl = playlist.coverUri ?: playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
                             .takeUnless { playlist.isLiked },
                     )
                 }
@@ -5351,9 +5436,10 @@ private fun BitChordApp(
                 target.type == BrowseType.PLAYLIST &&
                     !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
             }
-            // One of the offline player's own playlists, which are the user's
-            // to rename and delete — all but Liked, which is the app's.
-            val offlineEditable = OfflinePlaylists.get(target.browseId)?.takeUnless { it.isLiked }
+            // One of the offline player's own playlists: Liked + user playlists can
+            // all customize their cover art, while only user playlists can be renamed/deleted.
+            val offlinePlaylist = OfflinePlaylists.get(target.browseId)
+            val offlineEditable = offlinePlaylist?.takeUnless { it.isLiked }
             // A playlist imported onto this device (signed out, or YouTube
             // refused it) is the user's to rename and delete as well.
             val importEditable = localPlaylists.firstOrNull { it.browseId == target.browseId }
@@ -5371,6 +5457,20 @@ private fun BitChordApp(
                     browseMenuOrigin = null
                 },
                 startRenaming = browseRenameInSheet,
+                onChangeCover = offlinePlaylist?.let { p ->
+                    {
+                        browseActions = null
+                        launchPlaylistCoverPicker(p.browseId)
+                    }
+                },
+                onRemoveCover = offlinePlaylist?.takeIf { !it.coverUri.isNullOrBlank() }?.let { p ->
+                    {
+                        browseActions = null
+                        OfflinePlaylists.clearCover(p.browseId)
+                        viewModel.updateDetailThumbnail(p.browseId, null)
+                        showQueueNotice(context.getString(R.string.cover_removed))
+                    }
+                },
                 onPlayNext = act(playSongsNext),
                 onAddToQueue = act(addSongsToQueue),
                 onPlay = act { songs ->
@@ -6571,8 +6671,9 @@ private object PlayerSheetShape : Shape {
 
 private const val TAB_HOME = 0
 private const val TAB_EXPLORE = 1
-private const val TAB_LIBRARY = 2
-private const val TAB_SEARCH = 3
+private const val TAB_PLAYLISTS = 2
+private const val TAB_LIBRARY = 3
+private const val TAB_SEARCH = 4
 
 /**
  * Smoothly scroll a LazyList back to the top with eased deceleration.

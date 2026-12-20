@@ -1585,4 +1585,22 @@
     <string name="connect_addon_already">%1$s은(는) 이미 있습니다</string>
     <string name="connect_addon_failed">%1$s을(를) 추가할 수 없습니다</string>
     <string name="connect_footer">같은 Wi-Fi 또는 이더넷 네트워크, 이 휴대전화의 핫스팟, USB 테더링에서 작동합니다. 페어링한 PC는 다시 시작하거나 IP 주소가 바뀌어도 자동으로 다시 연결됩니다.</string>
+    <string name="change_cover">Change cover</string>
+    <string name="remove_custom_cover">Remove custom cover</string>
+    <string name="cover_updated">Playlist cover updated</string>
+    <string name="cover_removed">Custom cover removed</string>
+    <string name="cover_save_failed">Couldn\'t save cover image</string>
+    <string name="new_playlist_short">New</string>
+    <string name="playlists_empty_hint">Create a local playlist to organize your favorite tracks and customize its cover art.</string>
+    <string name="accent_color">Accent color</string>
+    <string name="accent_color_subtitle">Tints active tabs, chips, indicators, and primary buttons</string>
+    <string name="accent_preset_monochrome">Monochrome</string>
+    <string name="accent_preset_coral">Coral</string>
+    <string name="accent_preset_violet">Violet</string>
+    <string name="accent_preset_sky">Sky Blue</string>
+    <string name="accent_preset_mint">Mint</string>
+    <string name="accent_preset_amber">Amber</string>
+    <string name="accent_preset_custom">Custom</string>
+    <string name="accent_custom_hex_hint">Hex color (e.g. #FA2D48)</string>
+    <string name="accent_apply">Apply</string>
 </resources>

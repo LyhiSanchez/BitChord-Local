@@ -77,6 +77,7 @@ object LocalHomeBuilder {
         mostPlayed: List<Song>,
         likedSongs: List<Song>,
         playCounts: Map<String, Int>,
+        likedCoverUri: String? = null,
     ): List<TopPick> {
         if (songs.isEmpty()) return emptyList()
         val picks = mutableListOf<TopPick>()
@@ -104,7 +105,7 @@ object LocalHomeBuilder {
                     title = "Liked Songs",
                     subtitle = "${likedSongs.size} local tracks",
                     artistName = "Favorites",
-                    images = listOfNotNull(likedSongs.firstNotNullOfOrNull { it.thumbnailUrl }),
+                    images = listOfNotNull(likedCoverUri ?: likedSongs.firstNotNullOfOrNull { it.thumbnailUrl }),
                     browseId = likedBrowseId,
                     eyebrow = "YOUR FAVORITES",
                 )

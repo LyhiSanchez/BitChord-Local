@@ -1641,7 +1641,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val recents = com.music.bitchord.data.LocalRecentsStore.recents.value
         val mostPlayed = com.music.bitchord.data.LocalRecentsStore.mostPlayed.value
         val playCounts = com.music.bitchord.data.LocalRecentsStore.playCounts.value
-        val likedSongs = OfflinePlaylists.playlists.value.firstOrNull { it.isLiked }?.songs.orEmpty()
+        val likedPlaylist = OfflinePlaylists.playlists.value.firstOrNull { it.isLiked }
+        val likedSongs = likedPlaylist?.songs.orEmpty()
 
         _homeChips.value = com.music.bitchord.data.LocalHomeBuilder.chips(songs)
         _topPicks.value = com.music.bitchord.data.LocalHomeBuilder.topPicks(
@@ -1650,6 +1651,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             mostPlayed = mostPlayed,
             likedSongs = likedSongs,
             playCounts = playCounts,
+            likedCoverUri = likedPlaylist?.coverUri,
         )
         _topPicksLoading.value = false
 
@@ -2413,8 +2415,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             OfflinePlaylists.get(browseId)?.let { playlist ->
                 name = playlist.title
-                if (thumbnailUrl == null && !playlist.isLiked) {
-                    artwork = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                artwork = playlist.coverUri ?: if (thumbnailUrl == null && !playlist.isLiked) {
+                    playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                } else {
+                    null
                 }
             }
             val local = localPageState(browseId)
@@ -2585,12 +2589,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _detailStack.value = _detailStack.value.map { if (it.browseId == browseId) it.copy(title = title) else it }
     }
 
+    /** Updates an open playlist page's cover art in place and refreshes local feeds if needed. */
+    fun updateDetailThumbnail(browseId: String, thumbnailUrl: String?) {
+        val resolved = OfflinePlaylists.get(browseId)?.let { playlist ->
+            thumbnailUrl ?: if (playlist.isLiked) null else playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+        } ?: thumbnailUrl
+        _detailStack.value = _detailStack.value.map {
+            if (it.browseId == browseId) it.copy(thumbnailUrl = resolved) else it
+        }
+        if (OfflinePlaylists.isLikedPage(browseId)) {
+            rebuildLocalFeeds()
+        }
+    }
+
     fun reloadLocalDetail(browseId: String) {
         viewModelScope.launch {
             val state = localPageState(browseId) ?: return@launch
+            val offlineCover = OfflinePlaylists.get(browseId)?.let { playlist ->
+                playlist.coverUri ?: if (playlist.isLiked) null else playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+            }
             _detailStack.value = _detailStack.value.map {
                 if (it.browseId == browseId) {
-                    it.copy(songs = state)
+                    it.copy(
+                        songs = state,
+                        thumbnailUrl = if (OfflinePlaylists.isOfflinePlaylist(browseId)) offlineCover else it.thumbnailUrl,
+                    )
                 } else it
             }
         }

@@ -1709,4 +1709,22 @@
     <string name="connect_addon_already">%1$s已經存在</string>
     <string name="connect_addon_failed">無法新增%1$s</string>
     <string name="connect_footer">適用於相同的 Wi-Fi 或乙太網路、這支手機的熱點，以及 USB 網路共用。已配對的電腦會自動重新連線，即使重新啟動或 IP 位址變更後也一樣。</string>
+    <string name="change_cover">Change cover</string>
+    <string name="remove_custom_cover">Remove custom cover</string>
+    <string name="cover_updated">Playlist cover updated</string>
+    <string name="cover_removed">Custom cover removed</string>
+    <string name="cover_save_failed">Couldn\'t save cover image</string>
+    <string name="new_playlist_short">New</string>
+    <string name="playlists_empty_hint">Create a local playlist to organize your favorite tracks and customize its cover art.</string>
+    <string name="accent_color">Accent color</string>
+    <string name="accent_color_subtitle">Tints active tabs, chips, indicators, and primary buttons</string>
+    <string name="accent_preset_monochrome">Monochrome</string>
+    <string name="accent_preset_coral">Coral</string>
+    <string name="accent_preset_violet">Violet</string>
+    <string name="accent_preset_sky">Sky Blue</string>
+    <string name="accent_preset_mint">Mint</string>
+    <string name="accent_preset_amber">Amber</string>
+    <string name="accent_preset_custom">Custom</string>
+    <string name="accent_custom_hex_hint">Hex color (e.g. #FA2D48)</string>
+    <string name="accent_apply">Apply</string>
 </resources>

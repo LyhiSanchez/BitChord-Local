@@ -1603,4 +1603,22 @@
     <string name="connect_addon_already">%1$s finns redan här</string>
     <string name="connect_addon_failed">Det gick inte att lägga till %1$s</string>
     <string name="connect_footer">Fungerar i samma Wi-Fi- eller Ethernet-nätverk, via telefonens surfzon och via USB-internetdelning. En parkopplad dator återansluter själv, även efter omstart eller byte av IP-adress.</string>
+    <string name="change_cover">Change cover</string>
+    <string name="remove_custom_cover">Remove custom cover</string>
+    <string name="cover_updated">Playlist cover updated</string>
+    <string name="cover_removed">Custom cover removed</string>
+    <string name="cover_save_failed">Couldn\'t save cover image</string>
+    <string name="new_playlist_short">New</string>
+    <string name="playlists_empty_hint">Create a local playlist to organize your favorite tracks and customize its cover art.</string>
+    <string name="accent_color">Accent color</string>
+    <string name="accent_color_subtitle">Tints active tabs, chips, indicators, and primary buttons</string>
+    <string name="accent_preset_monochrome">Monochrome</string>
+    <string name="accent_preset_coral">Coral</string>
+    <string name="accent_preset_violet">Violet</string>
+    <string name="accent_preset_sky">Sky Blue</string>
+    <string name="accent_preset_mint">Mint</string>
+    <string name="accent_preset_amber">Amber</string>
+    <string name="accent_preset_custom">Custom</string>
+    <string name="accent_custom_hex_hint">Hex color (e.g. #FA2D48)</string>
+    <string name="accent_apply">Apply</string>
 </resources>

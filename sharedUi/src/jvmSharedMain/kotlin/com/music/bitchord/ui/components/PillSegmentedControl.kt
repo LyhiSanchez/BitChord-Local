@@ -74,8 +74,16 @@ fun PillSegmentedControl(
     val measurer = rememberTextMeasurer()
     val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val trackColor = TRACK_FILL.copy(alpha = if (light) LIGHT_TRACK_ALPHA else DARK_TRACK_ALPHA)
-    val pillColor = if (light) Color.White else DARK_PILL
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val isMonoAccent = primary == Color.White || primary == Color.Black
+    val pillColor = when {
+        !isMonoAccent -> primary
+        light -> Color.White
+        else -> DARK_PILL
+    }
     val labelColor = if (light) Color.Black else Color.White
+    val selectedLabelColor = if (!isMonoAccent) onPrimary else labelColor
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val selected = selectedIndex.takeIf { it in options.indices }
 
@@ -185,7 +193,11 @@ fun PillSegmentedControl(
                         Text(
                             text = label,
                             style = style,
-                            color = if (index in disabled) labelColor.copy(alpha = DISABLED_LABEL_ALPHA) else labelColor,
+                            color = when {
+                                index in disabled -> labelColor.copy(alpha = DISABLED_LABEL_ALPHA)
+                                index == selected -> selectedLabelColor
+                                else -> labelColor
+                            },
                             maxLines = 1,
                             softWrap = false,
                         )

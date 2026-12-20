@@ -146,6 +146,63 @@ enum class ThemeMode(val label: String) {
  */
 enum class AppFont { DEFAULT, LEGACY }
 
+const val DEFAULT_CUSTOM_ACCENT_HEX = "#FA2D48"
+
+/**
+ * Curated accent color presets for BitChord Local, plus [CUSTOM] hex support.
+ * Each preset provides tuned dark-mode and light-mode ARGB tones so active
+ * states remain vibrant and legible on both dark and light surfaces.
+ */
+enum class AccentColorPreset(
+    val darkArgb: Long,
+    val lightArgb: Long,
+) {
+    CORAL(0xFFFA2D48L, 0xFFD91E36L),
+    VIOLET(0xFFA78BFAL, 0xFF7C3AEDL),
+    SKY_BLUE(0xFF38BDF8L, 0xFF0284C7L),
+    MINT(0xFF34D399L, 0xFF059669L),
+    AMBER(0xFFFBBF24L, 0xFFD97706L),
+    MONOCHROME(0xFFFFFFFFL, 0xFF000000L),
+    CUSTOM(0xFFFA2D48L, 0xFFD91E36L),
+}
+
+/** Parses `#RRGGBB` or `RRGGBB` (case-insensitive) into an opaque `0xFFRRGGBB` ARGB Long. */
+fun parseAccentHex(input: String): Long? {
+    val clean = input.trim().removePrefix("#")
+    if (clean.length != 6 || !clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+        return null
+    }
+    return 0xFF000000L or clean.toLong(16)
+}
+
+/** Formats an opaque ARGB Long as `#RRGGBB`. */
+fun formatAccentHex(argb: Long): String =
+    "#%06X".format(java.util.Locale.ROOT, argb and 0xFFFFFFL)
+
+/** Resolves the effective ARGB color for [preset], [customHex], and theme brightness. */
+fun resolveAccentArgb(
+    preset: AccentColorPreset,
+    customHex: String = DEFAULT_CUSTOM_ACCENT_HEX,
+    darkTheme: Boolean = true,
+): Long = when (preset) {
+    AccentColorPreset.MONOCHROME -> if (darkTheme) 0xFFFFFFFFL else 0xFF000000L
+    AccentColorPreset.CUSTOM -> parseAccentHex(customHex)
+        ?: if (darkTheme) AccentColorPreset.CORAL.darkArgb else AccentColorPreset.CORAL.lightArgb
+    else -> if (darkTheme) preset.darkArgb else preset.lightArgb
+}
+
+/**
+ * Returns true when [argb] is bright enough that black foreground text/icons
+ * provide stronger contrast than white (WCAG relative luminance threshold).
+ */
+fun isLightAccentColor(argb: Long): Boolean {
+    val r = ((argb shr 16) and 0xFF) / 255.0
+    val g = ((argb shr 8) and 0xFF) / 255.0
+    val b = (argb and 0xFF) / 255.0
+    val luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return luminance > 0.56
+}
+
 /**
  * Which of the equaliser's two tabs is driving the sound.
  *
@@ -497,6 +554,8 @@ object AppSettings {
     val karaokeStatus = MutableStateFlow(com.music.bitchord.ui.player.KaraokeStatus.Off)
     val themeMode = MutableStateFlow(ThemeMode.DARK)
     val appFont = MutableStateFlow(AppFont.DEFAULT)
+    val accentColor = MutableStateFlow(AccentColorPreset.CORAL)
+    val customAccentHex = MutableStateFlow(DEFAULT_CUSTOM_ACCENT_HEX)
 
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
@@ -1269,6 +1328,13 @@ object AppSettings {
         appFont.value = runCatching {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
+        accentColor.value = runCatching {
+            AccentColorPreset.valueOf(prefs.getString(KEY_ACCENT_COLOR, null) ?: AccentColorPreset.CORAL.name)
+        }.getOrDefault(AccentColorPreset.CORAL)
+        customAccentHex.value = prefs.getString(KEY_CUSTOM_ACCENT_HEX, null)
+            ?.let(::parseAccentHex)
+            ?.let(::formatAccentHex)
+            ?: DEFAULT_CUSTOM_ACCENT_HEX
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
@@ -1747,6 +1813,23 @@ object AppSettings {
     fun setAppFont(value: AppFont) {
         appFont.value = value
         prefs.edit().putString(KEY_APP_FONT, value.name).apply()
+    }
+
+    fun setAccentColor(value: AccentColorPreset) {
+        accentColor.value = value
+        prefs.edit().putString(KEY_ACCENT_COLOR, value.name).apply()
+    }
+
+    fun setCustomAccentHex(rawHex: String): Boolean {
+        val parsed = parseAccentHex(rawHex) ?: return false
+        val normalized = formatAccentHex(parsed)
+        customAccentHex.value = normalized
+        accentColor.value = AccentColorPreset.CUSTOM
+        prefs.edit()
+            .putString(KEY_CUSTOM_ACCENT_HEX, normalized)
+            .putString(KEY_ACCENT_COLOR, AccentColorPreset.CUSTOM.name)
+            .apply()
+        return true
     }
 
     fun setReduceAnimation(value: Boolean) {
@@ -2734,6 +2817,8 @@ object AppSettings {
     private const val KEY_KARAOKE_OTHER = "karaoke_other_level"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_APP_FONT = "app_font"
+    private const val KEY_ACCENT_COLOR = "accent_color"
+    private const val KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION = "auto_play_on_bluetooth_connection"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"

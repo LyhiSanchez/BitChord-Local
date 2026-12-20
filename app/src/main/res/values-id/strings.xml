@@ -1709,4 +1709,22 @@
     <string name="connect_addon_already">%1$s sudah ada di sini</string>
     <string name="connect_addon_failed">Tidak bisa menambahkan %1$s</string>
     <string name="connect_footer">Berfungsi di jaringan Wi-Fi atau Ethernet yang sama, di hotspot ponsel ini, dan lewat tethering USB. PC yang sudah tersambung akan terhubung kembali sendiri, bahkan setelah dimulai ulang atau berganti alamat IP.</string>
+    <string name="change_cover">Ubah sampul</string>
+    <string name="remove_custom_cover">Hapus sampul kustom</string>
+    <string name="cover_updated">Sampul playlist diperbarui</string>
+    <string name="cover_removed">Sampul kustom dihapus</string>
+    <string name="cover_save_failed">Gagal menyimpan gambar sampul</string>
+    <string name="new_playlist_short">Baru</string>
+    <string name="playlists_empty_hint">Buat playlist lokal untuk mengatur lagu favorit dan ubah gambar sampulnya.</string>
+    <string name="accent_color">Warna aksen</string>
+    <string name="accent_color_subtitle">Mewarnai tab aktif, chip, indikator, dan tombol utama</string>
+    <string name="accent_preset_monochrome">Monokrom</string>
+    <string name="accent_preset_coral">Koral</string>
+    <string name="accent_preset_violet">Violet</string>
+    <string name="accent_preset_sky">Biru Langit</string>
+    <string name="accent_preset_mint">Mint</string>
+    <string name="accent_preset_amber">Amber</string>
+    <string name="accent_preset_custom">Kustom</string>
+    <string name="accent_custom_hex_hint">Kode hex (mis. #FA2D48)</string>
+    <string name="accent_apply">Terapkan</string>
 </resources>
