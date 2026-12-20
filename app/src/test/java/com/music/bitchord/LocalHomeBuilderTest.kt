@@ -142,4 +142,23 @@ class LocalHomeBuilderTest {
         val unattached = android.content.ContextWrapper(null)
         com.music.bitchord.playback.smart.AutomixModels.install(unattached)
     }
+
+    @Test
+    fun httpOfflineOnlyBlocksNetworkWithIOException() {
+        val prev = com.music.bitchord.data.Http.offlineOnly
+        try {
+            com.music.bitchord.data.Http.offlineOnly = true
+            val request = okhttp3.Request.Builder().url("https://music.youtube.com/").build()
+            var threwIo = false
+            try {
+                com.music.bitchord.data.Http.client.newCall(request).execute().close()
+            } catch (e: java.io.IOException) {
+                threwIo = true
+                assertTrue(e.message.orEmpty().contains("Offline"))
+            }
+            assertTrue("Expected Http.offlineOnly to fail with IOException before DNS", threwIo)
+        } finally {
+            com.music.bitchord.data.Http.offlineOnly = prev
+        }
+    }
 }

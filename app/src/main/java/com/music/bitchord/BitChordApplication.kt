@@ -69,6 +69,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     override fun onCreate() {
         super.onCreate()
         CrashRecorder.install(this)
+        Http.offlineOnly = true
         // Offline local-music mode: initialize local UI host, settings, and stores only.
         PlayerPlatform.install(AndroidPlayerHost(this))
         com.music.bitchord.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial

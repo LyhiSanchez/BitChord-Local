@@ -77,68 +77,24 @@ object BestParts {
 
     // ── The curve ───────────────────────────────────────────────────────────
 
-    private suspend fun heatmapFor(song: Song): Heatmap? {
-        // A file on the phone, or a row from an addon, has no YouTube video and
-        // so no curve. The listening files keep such tracks under a content
-        // URI or an addon key rather than an 11-character video id.
-        val id = song.videoId
-        if (song.localUri != null || !isYouTubeId(id)) return null
-        val now = System.currentTimeMillis()
-        stored[id]?.let { kept ->
-            val heat = kept.heatmap()
-            val fresh = now - kept.fetchedAt < if (heat != null) MONTH_MS else WEEK_MS
-            if (fresh) return heat
-        }
-        val answer = withTimeoutOrNull(HEATMAP_TIMEOUT_MS) {
-            try {
-                Innertube.webNext(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.d(TAG, "no heatmap answer for $id: ${e.message}")
-                null
-            }
-        } ?: return stored[id]?.heatmap() // Stale beats nothing when the network won't answer.
-        val heat = BestPart.parseHeatmap(answer)
-        stored[id] = StoredHeat(heat?.segmentMs ?: 0L, heat?.intensity.orEmpty(), now)
-        save()
-        return heat
-    }
+    private suspend fun heatmapFor(song: Song): Heatmap? = null
 
     // ── The words ───────────────────────────────────────────────────────────
 
     /**
-     * Synced lyrics for [song], or null.
-     *
-     * The same sources and order the player uses, and nothing when synced
-     * lyrics are switched off: a source somebody turned off is one this app
-     * doesn't contact, and that holds here too. A file's own embedded lyrics
-     * come first, since they cost nothing.
+     * Synced lyrics for [song], read strictly from embedded tags or local `.lrc` sidecars.
      */
     private suspend fun syncedLines(context: Context, song: Song, durationMs: Long): List<LyricLine>? {
         if (!AppSettings.syncedLyrics.value) return null
+        val localUri = song.localUri ?: return null
         return withTimeoutOrNull(LYRICS_TIMEOUT_MS) {
             try {
-                song.localUri
-                    ?.let { EmbeddedLyrics.forUri(context, it) }
+                EmbeddedLyrics.forUri(context, localUri, song.localPath)
                     ?.takeIf(EmbeddedLyrics::isSynced)
-                    ?: if (durationMs > 0) {
-                        LyricsRepository.lyrics(
-                            videoId = song.videoId,
-                            title = song.title,
-                            artist = song.artist,
-                            durationMs = durationMs,
-                            album = song.albumName,
-                            sources = AppSettings.lyricsSources.value,
-                            order = AppSettings.lyricsSourceOrder.value,
-                        )?.lines?.takeIf(EmbeddedLyrics::isSynced)
-                    } else {
-                        null
-                    }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.d(TAG, "no lyrics for ${song.videoId}: ${e.message}")
+                Log.d(TAG, "no local lyrics for ${song.videoId}: ${e.message}")
                 null
             }
         }

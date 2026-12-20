@@ -1715,6 +1715,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         com.music.bitchord.CrashRecorder.install(this)
+        com.music.bitchord.data.Http.offlineOnly = true
 
         // First, because everything below assumes it is standing up fresh and
         // one of the two ways this service starts does not give it that.
@@ -5231,6 +5232,12 @@ class PlaybackService : MediaLibraryService() {
      * instead — see [adoptCachedTrack] and [QualityUpgrade.adoptUnresolved].
      */
     private fun lookForBetterCopy(player: ExoPlayer) {
+        // Offline local-music mode: never hunt online for alternate streams.
+        return
+    }
+
+    @Suppress("unused")
+    private fun lookForBetterCopyLegacy(player: ExoPlayer) {
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
@@ -7105,6 +7112,12 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
+        // Offline local-music mode: local files need no HTTP read-ahead cache.
+        return
+    }
+
+    @Suppress("unused")
+    private fun prefetchAroundLegacy(player: ExoPlayer) {
         // Direct Source Stream reads ahead from its own window instead — see
         // [driveDirectWindow]. Anything the ordinary read-ahead had running
         // for the old queue is dropped with it.
@@ -7160,6 +7173,12 @@ class PlaybackService : MediaLibraryService() {
      * player. Both end in [onTrackBecameCurrent], which comes back here.
      */
     private fun convertVideosAround(exoPlayer: ExoPlayer) {
+        // Offline local-music mode: no online video-to-audio conversions.
+        return
+    }
+
+    @Suppress("unused")
+    private fun convertVideosAroundLegacy(exoPlayer: ExoPlayer) {
         if (!MusicOnlyPlayback.isActive()) return
         if (crossfade?.isTransitioning() == true || versionSwapJob?.isActive == true) return
         val rows = listOf(exoPlayer.currentMediaItemIndex, exoPlayer.nextMediaItemIndex)

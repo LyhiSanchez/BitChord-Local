@@ -2619,14 +2619,6 @@ private fun BitChordApp(
     LaunchedEffect(player.song?.videoId, playerShowing) {
         links = null
         linksLoading = false
-        if (!playerShowing) return@LaunchedEffect
-        val current = player.song ?: return@LaunchedEffect
-        if (current.albumId != null && current.artistId != null && current.artists.isNotEmpty()) {
-            return@LaunchedEffect
-        }
-        linksLoading = true
-        links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
-        linksLoading = false
     }
     val playerSong = player.song?.let { current ->
         val extra = links?.takeIf { it.videoId == current.videoId } ?: return@let current
@@ -3694,6 +3686,17 @@ private fun BitChordApp(
                                     artworkMotion = artworkMotion,
                                     replayYear = replayYearBadge,
                                     homeLayout = homeLayout,
+                                    onShuffleAll = (localSongsState as? UiState.Success)?.data
+                                        ?.takeIf { it.isNotEmpty() }
+                                        ?.let { songsAvailable ->
+                                            {
+                                                playFrom(
+                                                    songsAvailable.shuffled(),
+                                                    0,
+                                                    QueueSource(homeLabel, PlaybackSourceType.HOME),
+                                                )
+                                            }
+                                        },
                                     onTopPickLongPress = { pick ->
                                         pick.browseId?.takeIf { it != com.music.bitchord.data.LocalHomeBuilder.MIX_SHUFFLE_ALL }?.let { browseId ->
                                             onShelfLongPress(
@@ -4084,6 +4087,26 @@ private fun BitChordApp(
                         } else null,
                         actions = {
                             if (!(route != null && AppRoute.Settings in navigator)) {
+                                if (route == null && detail == null && selectedTab == TAB_HOME) {
+                                    val songsAvailable = (localSongsState as? UiState.Success)?.data.orEmpty()
+                                    if (songsAvailable.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                playFrom(
+                                                    songsAvailable.shuffled(),
+                                                    0,
+                                                    QueueSource(homeLabel, PlaybackSourceType.HOME),
+                                                )
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = BitChordIcons.Shuffle,
+                                                contentDescription = stringResource(R.string.shuffle),
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                }
                                 if (route == null && detail == null && selectedTab == TAB_LIBRARY) {
                                     IconButton(
                                         onClick = {
