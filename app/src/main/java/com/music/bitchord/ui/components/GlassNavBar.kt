@@ -143,9 +143,11 @@ fun GlassNavBar(
     // handler out of the key.
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
-    // All 4 tabs (Home, Explore, Library, Playlists) share the pill evenly now
-    // that Search lives inside Library instead of as a detached circle.
-    val standaloneIndex = -1
+    // Playlists fills the right floating circular button when collapsed so the
+    // center now-playing pill stays compact and balanced between two circles
+    // (active/Home on the left, Playlists on the right). Expanded, all 4 tabs
+    // (Home, Explore, Library, Playlists) share the pill evenly.
+    val standaloneIndex = tabs.lastIndex
 
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
     // the three surfaces gets its own glass modifier and so its own shape cache.
@@ -230,24 +232,24 @@ fun GlassNavBar(
         // inset the ripple.
         sizes = FloatingTabBarDefaults.sizes(
             tabBarContentPadding = PaddingValues(PILL_INSET),
+            tabInlineContentPadding = PaddingValues(11.dp),
             tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING),
-            // Collapsed, Apple's row is narrower and more spaced: 48pt circles
-            // 28pt in from the screen's sides, 14pt apart, centred on the line
-            // the expanded bar's middle runs along.
+            // Collapsed, two symmetric circles flank the compact now-playing
+            // capsule with consistent horizontal spacing.
             inlineComponentSpacing = INLINE_SPACING,
             inlineBarPadding = PaddingValues(
-                start = INLINE_GUTTER - NAV_BAR_GUTTER,
-                end = INLINE_GUTTER - NAV_BAR_GUTTER,
+                start = (INLINE_GUTTER - NAV_BAR_GUTTER).coerceAtLeast(0.dp),
+                end = (INLINE_GUTTER - NAV_BAR_GUTTER).coerceAtLeast(0.dp),
                 bottom = INLINE_LIFT,
             ),
         ),
         // Held too: this is declared `Any?`, so a fresh list every pass is a
         // changed argument by identity and defeats skipping on its own.
-        contentKey = remember(selectedIndex, tabs, contentColor, selectedColor) {
-            listOf(selectedIndex, tabs, contentColor, selectedColor)
+        contentKey = remember(selectedIndex, tabs, contentColor, selectedColor, unselectedColor) {
+            listOf(selectedIndex, tabs, contentColor, selectedColor, unselectedColor)
         },
-        // Expanded, Search shares the tab pill; collapsed, it is the circle at
-        // the end of the row.
+        // Expanded, Playlists shares the 4-tab pill; collapsed, it fills the
+        // right circular button opposite the left navigation circle.
         mergeStandaloneWhenExpanded = true,
     ) {
         tabs.forEachIndexed { index, tab ->
@@ -397,12 +399,10 @@ private fun GlassNowPlaying(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    // The artwork sits in the end of a capsule, which curves
-                    // away from it; at 8dp its corner met the curve.
-                    start = 16.dp,
-                    end = if (isInline) 8.dp else 12.dp,
-                    // Expanded, the 40dp play button and these come to the 48dp
-                    // Apple's accessory is.
+                    // Balanced padding inside the compact capsule so album art
+                    // clears the left curve and text clears the play button.
+                    start = if (isInline) 12.dp else 16.dp,
+                    end = if (isInline) 6.dp else 12.dp,
                     top = 4.dp,
                     bottom = 4.dp,
                 ),
@@ -435,10 +435,8 @@ private fun GlassNowPlaying(
                 }
             }
             Spacer(Modifier.width(if (isInline) 8.dp else 9.dp))
-            // Title and artist at both densities, as Apple Music has them, in its
-            // small, openly spaced type (see [ACCESSORY_TITLE_SIZE]). The inline
-            // row shares its width with the tab pill and the Search circle, so
-            // a long line fades out at its end, as Apple's does.
+            // Title and artist truncate cleanly with ellipsis inside the shorter
+            // inline capsule without pushing or overlapping either circular button.
             Column(Modifier.weight(1f)) {
                 val secondary = contentColor.copy(alpha = 0.7f)
                 ExplicitSongTitle(
@@ -446,14 +444,25 @@ private fun GlassNowPlaying(
                     style = titleStyle,
                     color = contentColor,
                     badgeColor = secondary,
-                    fadeOverflow = true,
+                    fadeOverflow = !isInline,
                 )
-                FadingLine(
-                    text = song.artist,
-                    style = artistStyle,
-                    color = secondary,
-                )
+                if (isInline) {
+                    Text(
+                        text = song.artist,
+                        style = artistStyle,
+                        color = secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    FadingLine(
+                        text = song.artist,
+                        style = artistStyle,
+                        color = secondary,
+                    )
+                }
             }
+            Spacer(Modifier.width(if (isInline) 4.dp else 6.dp))
             if (isLoading) {
                 Box(Modifier.size(glyphSlot), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
@@ -509,15 +518,13 @@ private fun GlassNowPlaying(
 }
 
 /** The collapsed row's margin at either side of the screen, and its items' spacing. */
-private val INLINE_GUTTER = 28.dp
-private val INLINE_SPACING = 14.dp
+private val INLINE_GUTTER = 20.dp
+private val INLINE_SPACING = 12.dp
 
 /**
- * Half the difference between the expanded tab row, 62dp, and the collapsed
- * one, 48 — a 28dp glyph in 10dp of padding — so the one folds onto the
- * other's centre line.
+ * Keeps the 52dp collapsed row centered along the expanded bar's middle line.
  */
-private val INLINE_LIFT = 11.dp
+private val INLINE_LIFT = 10.dp
 
 /**
  * The accessory's type, measured off Apple's, collapsed and expanded alike:
@@ -538,8 +545,8 @@ private val ACCESSORY_ARTIST_SIZE = 12.sp
 private val ACCESSORY_ARTIST_TRACKING = 0.35.sp
 
 /** The accessory's artwork, about Apple's 30pt at both densities, and its corner. */
-private val ACCESSORY_ART_SIZE = 30.4.dp
-private val ACCESSORY_ART_CORNER = 5.7.dp
+private val ACCESSORY_ART_SIZE = 32.dp
+private val ACCESSORY_ART_CORNER = 6.dp
 
 /** The expanded play glyph: its triangle about Apple's 15pt tall. */
 private val EXPANDED_GLYPH_SIZE = 29.dp

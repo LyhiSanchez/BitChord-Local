@@ -432,6 +432,9 @@ private fun SharedTransitionScope.InlineBar(
     val standaloneTab = scope.standaloneTab
     val hasInlineTab = inlineTab != null
 
+    val isStandaloneActive = standaloneTab != null && selectedTabKey == standaloneTab.key
+    val isInlineActive = hasInlineTab && !isStandaloneActive
+
     // With an accessory the row spans the full width ([tab][accessory][standalone],
     // iOS 26 Apple Music style); without one, the cluster is packed and centered.
     Row(
@@ -446,6 +449,7 @@ private fun SharedTransitionScope.InlineBar(
         if (hasInlineTab) {
             InlineTab(
                 inlineTab = inlineTab,
+                active = isInlineActive,
                 onInlineTabClick = onInlineTabClick,
                 shapes = shapes,
                 sizes = sizes,
@@ -454,6 +458,8 @@ private fun SharedTransitionScope.InlineBar(
                 animatedVisibilityScope = animatedVisibilityScope,
                 tabBarContentModifier = tabBarContentModifier,
                 modifier = Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(1f)
             )
         }
 
@@ -474,6 +480,7 @@ private fun SharedTransitionScope.InlineBar(
         if (standaloneTab != null) {
             InlineStandaloneTab(
                 standaloneTab = standaloneTab,
+                active = isStandaloneActive,
                 shapes = shapes,
                 colors = colors,
                 elevations = elevations,
@@ -490,6 +497,7 @@ private fun SharedTransitionScope.InlineBar(
 @Composable
 private fun SharedTransitionScope.InlineTab(
     inlineTab: FloatingTabBarTab,
+    active: Boolean,
     onInlineTabClick: () -> Unit,
     shapes: FloatingTabBarShapes,
     sizes: FloatingTabBarSizes,
@@ -500,6 +508,7 @@ private fun SharedTransitionScope.InlineTab(
     tabBarContentModifier: @Composable () -> Modifier
 ) {
     Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .sharedElement(
                 sharedContentState = rememberSharedContentState("tabGroup"),
@@ -507,15 +516,19 @@ private fun SharedTransitionScope.InlineTab(
                 zIndexInOverlay = 1f
             )
             .shadow(
-                shape = shapes.tabBarShape,
+                shape = shapes.standaloneTabShape,
                 elevation = elevations.inlineElevation
             )
             .background(
                 color = colors.backgroundColor,
-                shape = shapes.tabBarShape
+                shape = shapes.standaloneTabShape
             )
-            .clip(shapes.tabBarShape)
+            .clip(shapes.standaloneTabShape)
             .then(tabBarContentModifier())
+            .then(
+                if (active) Modifier.background(colors.indicatorColor, shapes.standaloneTabShape)
+                else Modifier
+            )
             .clickable(
                 onClick = {
                     onInlineTabClick()
@@ -547,6 +560,7 @@ private fun SharedTransitionScope.InlineTab(
 @Composable
 private fun SharedTransitionScope.InlineStandaloneTab(
     standaloneTab: FloatingTabBarTab,
+    active: Boolean,
     shapes: FloatingTabBarShapes,
     colors: FloatingTabBarColors,
     elevations: FloatingTabBarElevations,
@@ -575,6 +589,10 @@ private fun SharedTransitionScope.InlineStandaloneTab(
             )
             .clip(shapes.standaloneTabShape)
             .then(tabBarContentModifier())
+            .then(
+                if (active) Modifier.background(colors.indicatorColor, shapes.standaloneTabShape)
+                else Modifier
+            )
             .clickable(
                 onClick = standaloneTab.onClick,
                 indication = standaloneTab.indication?.invoke(),
