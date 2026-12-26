@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -141,7 +142,7 @@ internal fun tabLabelStyle(): TextStyle =
  * Stiffness 320 puts the whole movement at roughly a third of a second, quick
  * enough that the tap and the arrival feel like one event.
  */
-internal val GlassSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
+internal val GlassSpring = spring<Float>(dampingRatio = 0.80f, stiffness = 480f)
 
 /**
  * How far the indicator elongates along its travel, at full stride.
@@ -308,10 +309,16 @@ fun FloatingBottomBar(
             )
         }
 
+        val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         val glassTint = glassContentColor()
         val adaptiveTint = if (useGlass) glassTint else null
         val isMonoAccent = com.music.bitchord.ui.theme.LocalAccentIsMonochrome.current
-        val baseTabTint = adaptiveTint?.copy(alpha = 0.65f) ?: MaterialTheme.colorScheme.onSurfaceVariant
+        // Strict neutral monochrome outside the glass pill.
+        val baseTabTint = if (isLightSurface) {
+            Color(0xFF1C1C1E).copy(alpha = 0.72f)
+        } else {
+            Color.White.copy(alpha = 0.72f)
+        }
         val accentTabTint = if (isMonoAccent) (adaptiveTint ?: MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.primary
 
         Box(
@@ -356,7 +363,7 @@ fun FloatingBottomBar(
                     )
                 },
         ) {
-            // Pass 1 (Base): neutral inactive color; owns clicks.
+            // Pass 1 (Base): strict neutral monochrome; owns clicks.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -375,13 +382,13 @@ fun FloatingBottomBar(
                     )
                 }
             }
-            // Pass 2 (Accent): overlaid identical metrics clipped & feathered strictly to livePillRect.
+            // Pass 2 (Accent): overlaid identical metrics clipped strictly to livePillRect.
             if (tabWidthPx > 0f) {
                 Row(
                     modifier = Modifier
                         .matchParentSize()
-                        .accentForegroundBrush(accentSpec, enabled = true)
-                        .clipAndFeatherToPill(pillRect = livePillRect),
+                        .clipAndFeatherToPill(pillRect = { livePillRect() })
+                        .accentForegroundBrush(accentSpec, enabled = true),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

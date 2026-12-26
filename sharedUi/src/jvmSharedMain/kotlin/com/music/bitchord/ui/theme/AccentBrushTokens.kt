@@ -20,38 +20,36 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Harmonious Pastel Rainbow spectrum for Dark Mode surfaces (black / charcoal glass).
- * High luminance (> 0.65) gives strong WCAG AA/AAA readability for icons and labels
- * without harsh neon saturation.
+ * High-chroma luminous Pastel Rainbow gradient matching the BitChord Local app icon:
+ * Sky Blue / Periwinkle -> Vibrant Lavender / Violet -> Warm Coral Peach -> Bright Rose / Magenta Pink.
  */
-val PastelRainbowDarkColors: List<Color> = listOf(
-    Color(0xFFF8BBD0), // Pastel pink
-    Color(0xFFFFCCBC), // Soft peach
-    Color(0xFFFFF3B0), // Butter yellow
-    Color(0xFFB9F3D6), // Soft mint
-    Color(0xFFB5E2FA), // Sky blue
-    Color(0xFFD7C4FF), // Pastel lavender
+val PastelRainbowColors: List<Color> = listOf(
+    Color(0xFF6BB2FF), // Sky Blue / Periwinkle
+    Color(0xFFA87BFF), // Vibrant Lavender / Violet
+    Color(0xFFFF8C82), // Warm Coral Peach
+    Color(0xFFFF5EA8), // Bright Rose / Magenta Pink
 )
 
+/** Dark-mode alias (uses the exact high-chroma icon gradient stops). */
+val PastelRainbowDarkColors: List<Color> = PastelRainbowColors
+
 /**
- * Harmonious Pastel Rainbow spectrum tuned for Light Mode surfaces (white / frosted light glass).
- * Deeper pastel values keep WCAG AA legibility (~4.5:1 to 6.2:1 against white)
- * while staying soft and cohesive with the Liquid Glass palette.
+ * Light-mode foreground stops: same vibrant high-chroma icon spectrum,
+ * slightly deepened (~12% darker) only where needed for crisp Light-mode legibility
+ * while keeping the exact Sky Blue -> Lavender -> Coral Peach -> Rose Pink identity.
  */
 val PastelRainbowLightColors: List<Color> = listOf(
-    Color(0xFFC84B78), // Rose pastel
-    Color(0xFFC45E3B), // Warm peach
-    Color(0xFF9A7418), // Soft honey
-    Color(0xFF20825D), // Sage mint
-    Color(0xFF2B6CB0), // Sky cerulean
-    Color(0xFF6B4EAA), // Soft iris lavender
+    Color(0xFF3E8EF7), // Vivid Sky Blue
+    Color(0xFF8A56F5), // Vivid Lavender
+    Color(0xFFEC5E54), // Vivid Coral Peach
+    Color(0xFFE03486), // Vivid Rose Magenta
 )
 
 /**
- * Unified accent token supporting both solid accent colors and Pastel Rainbow mode.
+ * Unified accent token supporting both solid accent colors and vibrant Pastel Rainbow mode.
  * Exposed via [LocalAccentBrushSpec] so every module (`sharedUi` and `app`) can tint
- * active navigation tabs, sliding glass pills, segmented controls, toggles, sliders,
- * and luminous edge masks consistently.
+ * active under-glass nav items, sliding glass pills, active buttons, chips, sliders,
+ * and subtle top/bottom glow masks consistently.
  */
 @Immutable
 data class AccentBrushSpec(
@@ -61,32 +59,36 @@ data class AccentBrushSpec(
     val solidColor: Color = Color(0xFFFA2D48),
     val onSolidColor: Color = Color.White,
 ) {
-    /** Colors used for foreground icons, labels, active strokes, and filled pills. */
+    /** Vivid foreground colors for icons, labels, active strokes, and sliders. */
     val foregroundColors: List<Color>
         get() = when {
             isRainbow -> if (darkTheme) PastelRainbowDarkColors else PastelRainbowLightColors
             else -> listOf(solidColor, solidColor)
         }
 
-    /** Soft luminous pastel colors used for ambient edge glows and specular glass catches. */
+    /** Luminous icon-matched spectrum for buttons, swatches, and ambient edge glows. */
     val glowColors: List<Color>
         get() = when {
-            isRainbow -> PastelRainbowDarkColors
+            isRainbow -> PastelRainbowColors
             else -> listOf(solidColor, solidColor)
         }
 
-    /** Horizontal brush for active icons, labels, sliders, and filled accent controls. */
+    /** Horizontal/diagonal vivid brush for active icons, labels, and sliders. */
     fun horizontalBrush(alpha: Float = 1f): Brush =
         if (isRainbow) {
-            Brush.horizontalGradient(foregroundColors.map { it.copy(alpha = it.alpha * alpha) })
+            Brush.linearGradient(
+                colors = foregroundColors.map { it.copy(alpha = it.alpha * alpha) },
+            )
         } else {
             SolidColor(solidColor.copy(alpha = solidColor.alpha * alpha))
         }
 
-    /** Diagonal brush for buttons, FABs, and swatch badges. */
+    /** Diagonal icon-matched brush for buttons, FABs, and swatch badges. */
     fun linearBrush(alpha: Float = 1f): Brush =
         if (isRainbow) {
-            Brush.linearGradient(foregroundColors.map { it.copy(alpha = it.alpha * alpha) })
+            Brush.linearGradient(
+                colors = glowColors.map { it.copy(alpha = it.alpha * alpha) },
+            )
         } else {
             SolidColor(solidColor.copy(alpha = solidColor.alpha * alpha))
         }
@@ -102,7 +104,7 @@ data class AccentBrushSpec(
     /** Sweep brush for circular swatches and rings. */
     fun sweepBrush(): Brush =
         if (isRainbow) {
-            Brush.sweepGradient(foregroundColors + foregroundColors.first())
+            Brush.sweepGradient(glowColors + glowColors.first())
         } else {
             SolidColor(solidColor)
         }
@@ -111,8 +113,8 @@ data class AccentBrushSpec(
 val LocalAccentBrushSpec = staticCompositionLocalOf { AccentBrushSpec() }
 
 /**
- * Applies [spec]'s Pastel Rainbow gradient across drawn content using an offscreen
- * GPU `SrcIn` pass when [enabled] and [AccentBrushSpec.isRainbow] are true.
+ * Applies [spec]'s vibrant Pastel Rainbow diagonal gradient across drawn content using
+ * an offscreen GPU `SrcIn` pass when [enabled] and [AccentBrushSpec.isRainbow] are true.
  * Zero extra work when using a solid accent color.
  */
 fun Modifier.accentForegroundBrush(
@@ -125,7 +127,11 @@ fun Modifier.accentForegroundBrush(
         .drawWithContent {
             drawContent()
             drawRect(
-                brush = spec.horizontalBrush(alpha),
+                brush = Brush.linearGradient(
+                    colors = spec.foregroundColors.map { it.copy(alpha = it.alpha * alpha) },
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height),
+                ),
                 blendMode = BlendMode.SrcIn,
             )
         }
@@ -148,13 +154,9 @@ fun Modifier.luminousGlassCardBorder(
 ): Modifier {
     val rimBrush = if (accent.isRainbow) {
         Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (darkTheme) 0.30f else 0.72f),
-            0.35f to (if (darkTheme) PastelRainbowDarkColors[5] else PastelRainbowLightColors[5]).copy(
-                alpha = if (darkTheme) 0.16f else 0.18f,
-            ),
-            0.70f to (if (darkTheme) PastelRainbowDarkColors[0] else PastelRainbowLightColors[0]).copy(
-                alpha = if (darkTheme) 0.14f else 0.14f,
-            ),
+            0f to Color.White.copy(alpha = if (darkTheme) 0.30f else 0.74f),
+            0.35f to PastelRainbowColors[0].copy(alpha = if (darkTheme) 0.22f else 0.22f),
+            0.70f to PastelRainbowColors[3].copy(alpha = if (darkTheme) 0.20f else 0.18f),
             1f to Color.White.copy(alpha = if (darkTheme) 0.22f else 0.56f),
         )
     } else {
@@ -185,7 +187,7 @@ fun Modifier.luminousGlassCardBorder(
             )
             val hairlineTop = Brush.horizontalGradient(
                 if (accent.isRainbow) {
-                    PastelRainbowDarkColors.map { it.copy(alpha = if (darkTheme) 0.28f else 0.22f) }
+                    PastelRainbowColors.map { it.copy(alpha = if (darkTheme) 0.34f else 0.28f) }
                 } else {
                     listOf(
                         Color.Transparent,
@@ -196,7 +198,7 @@ fun Modifier.luminousGlassCardBorder(
             )
             val hairlineBottom = Brush.horizontalGradient(
                 if (accent.isRainbow) {
-                    PastelRainbowDarkColors.reversed().map { it.copy(alpha = if (darkTheme) 0.20f else 0.16f) }
+                    PastelRainbowColors.reversed().map { it.copy(alpha = if (darkTheme) 0.24f else 0.20f) }
                 } else {
                     listOf(
                         Color.Transparent,
@@ -207,15 +209,12 @@ fun Modifier.luminousGlassCardBorder(
             )
             onDrawWithContent {
                 drawContent()
-                // Soft top glass light catch
                 drawRect(brush = topHighlight, topLeft = Offset.Zero, size = Size(size.width, topH))
-                // Soft bottom glass light catch
                 drawRect(
                     brush = bottomHighlight,
                     topLeft = Offset(0f, size.height - bottomH),
                     size = Size(size.width, bottomH),
                 )
-                // Specular top & bottom 1px light lines
                 val linePx = 1.dp.toPx()
                 drawRect(brush = hairlineTop, topLeft = Offset.Zero, size = Size(size.width, linePx))
                 drawRect(

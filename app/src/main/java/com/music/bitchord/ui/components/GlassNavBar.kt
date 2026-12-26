@@ -123,6 +123,7 @@ fun GlassNavBar(
     // this shape, and a fresh RoundedCornerShape each pass means a fresh factory
     // lambda, which the tab bar sees as a changed argument and recomposes on.
     val pillShape = remember { RoundedCornerShape(percent = 50) }
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val contentColor = glassContentColor()
     val isMonoAccent = LocalAccentIsMonochrome.current
     val selectedColor = if (isMonoAccent) contentColor else MaterialTheme.colorScheme.primary
@@ -130,10 +131,15 @@ fun GlassNavBar(
         glassIndicatorColor()
     } else {
         MaterialTheme.colorScheme.primary.copy(
-            alpha = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) 0.16f else 0.20f,
+            alpha = if (isLightSurface) 0.14f else 0.18f,
         )
     }
-    val unselectedColor = contentColor.copy(alpha = 0.65f)
+    // Strict neutral monochrome outside the glass pill (black/dark gray in Light, white/light gray in Dark).
+    val unselectedColor = if (isLightSurface) {
+        Color(0xFF1C1C1E).copy(alpha = 0.72f)
+    } else {
+        Color.White.copy(alpha = 0.72f)
+    }
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held

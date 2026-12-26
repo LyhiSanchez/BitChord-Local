@@ -172,9 +172,9 @@ fun Modifier.iosMenuPanel(
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
         // Noticeably more translucent Liquid Glass fill so artwork/screen behind clearly shows through
         // while keeping crisp text & icon legibility in both Light and Dark modes.
-        colors.fill.copy(alpha = if (!colors.dark) 0.42f else if (plain) 0.46f else 0.34f)
+        colors.fill.copy(alpha = if (!colors.dark) 0.36f else if (plain) 0.40f else 0.30f)
     } else if (translucent) {
-        colors.fill.copy(alpha = if (!colors.dark) 0.84f else 0.80f)
+        colors.fill.copy(alpha = if (!colors.dark) 0.80f else 0.76f)
     } else {
         colors.fill
     }

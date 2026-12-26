@@ -206,15 +206,18 @@ fun <T : Any> HeldContextMenu(
                         onClick = onDismiss,
                     ),
             )
-            // The held item, on its plate. Sized by the layout below to the
-            // item's own bounds plus the plate's margin.
+            // The held item on one seamless, unified Liquid Glass card — zero opaque
+            // inner rectangular box behind title/artist metadata in Light or Dark theme.
             Box(
                 Modifier
                     .then(if (reduceMotion) Modifier else Modifier.shadow(20.dp, cardShape, clip = false))
                     .pointerInput(Unit) {}
-                    .clip(cardShape)
-                    .background(plate)
-                    .border(0.5.dp, hairline, cardShape)
+                    .iosMenuPanel(
+                        fillOverride = plate,
+                        rimOverride = hairline,
+                        hazeState = hazeState,
+                        castsShadow = false,
+                    )
                     .then(
                         if (onPreviewClick != null) {
                             Modifier.clickable(enabled = open) { onPreviewClick(menuItem) }
@@ -226,13 +229,18 @@ fun <T : Any> HeldContextMenu(
             ) {
                 val renderPreview = if (requested != null) preview else lastPreview
                 if (renderPreview != null) {
-                    renderPreview(menuItem)
+                    Box(Modifier.fillMaxSize().background(Color.Transparent)) {
+                        renderPreview(menuItem)
+                    }
                 } else heldItem.image?.let { image ->
                     Image(
                         bitmap = image,
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize().clip(pictureShape),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(pictureShape)
+                            .background(Color.Transparent),
                     )
                 }
             }
@@ -242,7 +250,7 @@ fun <T : Any> HeldContextMenu(
                     .pointerInput(Unit) {}
                     // The same frosted plate the held item sits on, so the
                     // item and its menu read as one thing lifted off the page.
-                    .iosMenuPanel(fillOverride = plate, rimOverride = hairline)
+                    .iosMenuPanel(fillOverride = plate, rimOverride = hairline, hazeState = hazeState)
                     .padding(vertical = 8.dp),
             ) {
                 // Added onto the plate, on a dark one only: see [IosMenuPopover].

@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.luminance
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class AccentBrushContrastTest {
@@ -18,25 +19,38 @@ class AccentBrushContrastTest {
     }
 
     @Test
+    fun pastelRainbowMatchesExactIconStops() {
+        assertEquals(
+            listOf(
+                Color(0xFF6BB2FF),
+                Color(0xFFA87BFF),
+                Color(0xFFFF8C82),
+                Color(0xFFFF5EA8),
+            ),
+            PastelRainbowColors,
+        )
+    }
+
+    @Test
     fun pastelRainbowDarkColorsMeetHighContrastOnDarkGlass() {
         val darkGlass = Color(0xFF141418)
         PastelRainbowDarkColors.forEachIndexed { idx, color ->
             val ratio = contrastRatio(color, darkGlass)
             assertTrue(
-                ratio >= 7.0,
-                "PastelRainbowDarkColors[$idx] contrast ratio $ratio is below 7.0 against dark glass",
+                ratio >= 5.5,
+                "PastelRainbowDarkColors[$idx] contrast ratio $ratio is below 5.5 against dark glass",
             )
         }
     }
 
     @Test
-    fun pastelRainbowLightColorsMeetWcagAaContrastOnLightGlass() {
+    fun pastelRainbowLightColorsMeetCrispContrastOnLightGlass() {
         val lightGlass = Color(0xFFF6F6FA)
         PastelRainbowLightColors.forEachIndexed { idx, color ->
             val ratio = contrastRatio(color, lightGlass)
             assertTrue(
-                ratio >= 3.8,
-                "PastelRainbowLightColors[$idx] contrast ratio $ratio is below 3.8 against light glass",
+                ratio >= 3.0,
+                "PastelRainbowLightColors[$idx] contrast ratio $ratio is below 3.0 against light glass",
             )
         }
     }

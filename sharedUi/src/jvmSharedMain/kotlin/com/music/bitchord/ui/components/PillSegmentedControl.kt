@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -182,7 +183,7 @@ fun PillSegmentedControl(
         val motion: AnimationSpec<Float> = if (reduceAnimation || isDragging) {
             snap()
         } else {
-            spring(PILL_DAMPING, Spring.StiffnessMediumLow)
+            spring(dampingRatio = PILL_DAMPING, stiffness = PILL_STIFFNESS)
         }
         val pillStart by animateFloatAsState(targetStart, motion, label = "segmentStart")
         val pillWidth by animateFloatAsState(targetWidth, motion, label = "segmentWidth")
@@ -199,13 +200,13 @@ fun PillSegmentedControl(
 
         val pillFillModifier = when {
             accent.isRainbow -> Modifier.background(
-                accent.glowHorizontalBrush(alpha = if (darkTheme) 0.22f else 0.16f),
+                accent.glowHorizontalBrush(alpha = if (darkTheme) 0.18f else 0.14f),
             )
             accent.isMonochrome -> Modifier.background(
                 if (light) Color.White.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.18f),
             )
             else -> Modifier.background(
-                accent.solidColor.copy(alpha = if (darkTheme) 0.20f else 0.15f),
+                accent.solidColor.copy(alpha = if (darkTheme) 0.18f else 0.14f),
             )
         }
 
@@ -273,9 +274,9 @@ fun PillSegmentedControl(
                         },
                     ),
             ) {
-                // Liquid Glass sliding pill with refracted curved ends & specular rim.
+                // Liquid Glass sliding pill rendered BEHIND the labels (0f blur on text).
                 if (selected != null || isDragging) {
-                    val dragStretch = if (isDragging) 1.03f else {
+                    val dragStretch = if (isDragging) 1.05f else {
                         val lag = if (targetWidth > 0f) (abs(targetStart - pillStart) / targetWidth).coerceIn(0f, 1f) else 0f
                         1f + lag * 0.08f
                     }
@@ -304,24 +305,24 @@ fun PillSegmentedControl(
                                 // Subtle top-to-bottom internal sheen
                                 drawRoundRect(
                                     brush = Brush.verticalGradient(
-                                        0f to Color.White.copy(alpha = if (darkTheme) 0.18f else 0.50f),
-                                        0.5f to Color.White.copy(alpha = if (darkTheme) 0.03f else 0.10f),
-                                        1f to Color.White.copy(alpha = if (darkTheme) 0.09f else 0.22f),
+                                        0f to Color.White.copy(alpha = if (darkTheme) 0.16f else 0.48f),
+                                        0.5f to Color.White.copy(alpha = if (darkTheme) 0.02f else 0.08f),
+                                        1f to Color.White.copy(alpha = if (darkTheme) 0.08f else 0.20f),
                                     ),
                                     cornerRadius = corner,
                                 )
 
                                 // Refracted curved-end highlight falloff at left & right edges
-                                val edgeBand = (radius * 0.9f / size.width).coerceIn(0.08f, 0.32f)
-                                val leftTint = if (accent.isRainbow) PastelRainbowDarkColors[0] else Color.White
-                                val rightTint = if (accent.isRainbow) PastelRainbowDarkColors[4] else Color.White
+                                val edgeBand = (radius * 0.9f / size.width).coerceIn(0.08f, 0.30f)
+                                val leftTint = if (accent.isRainbow) com.music.bitchord.ui.theme.PastelRainbowColors[0] else Color.White
+                                val rightTint = if (accent.isRainbow) com.music.bitchord.ui.theme.PastelRainbowColors[3] else Color.White
                                 drawRoundRect(
                                     brush = Brush.horizontalGradient(
                                         colorStops = arrayOf(
-                                            0f to leftTint.copy(alpha = if (darkTheme) 0.24f else 0.52f),
+                                            0f to leftTint.copy(alpha = if (darkTheme) 0.24f else 0.48f),
                                             edgeBand to Color.Transparent,
                                             (1f - edgeBand) to Color.Transparent,
-                                            1f to rightTint.copy(alpha = if (darkTheme) 0.24f else 0.52f),
+                                            1f to rightTint.copy(alpha = if (darkTheme) 0.24f else 0.48f),
                                         ),
                                     ),
                                     cornerRadius = corner,
@@ -344,7 +345,7 @@ fun PillSegmentedControl(
                     )
                 }
 
-                // Pass 1 (Base): neutral inactive labels; owns tap targets.
+                // Pass 1 (Base): strict neutral monochrome labels; owns tap targets.
                 options.forEachIndexed { index, label ->
                     Box(
                         modifier = Modifier
@@ -375,45 +376,34 @@ fun PillSegmentedControl(
                     }
                 }
 
-                // Pass 2 (Accent): identical metrics overlaid & clipped strictly to live pillRect
-                // with soft horizontal edge feathering for real-time overlap tinting (solid or Pastel Rainbow).
+                // Pass 2 (Accent): identical metrics overlaid & strictly clipped to live pillRect path
+                // BEFORE applying Pastel Rainbow brush so unselected segments stay 100% pure monochrome.
                 if (selected != null || isDragging) {
                     Box(
                         Modifier
                             .matchParentSize()
-                            .accentForegroundBrush(accent, enabled = true)
-                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                             .drawWithContent {
-                                drawContent()
                                 val rect = Rect(
                                     left = pillStart,
                                     top = 0f,
                                     right = pillStart + pillWidth,
                                     bottom = size.height,
                                 )
-                                if (rect.width <= 1f || rect.height <= 1f) {
-                                    drawRect(Color.Transparent, blendMode = BlendMode.DstIn)
-                                    return@drawWithContent
-                                }
+                                if (rect.width <= 1f || rect.height <= 1f) return@drawWithContent
                                 val radius = rect.height / 2f
-                                val feather = (8f / rect.width).coerceIn(0.02f, 0.16f)
-                                drawRoundRect(
-                                    brush = Brush.horizontalGradient(
-                                        colorStops = arrayOf(
-                                            0f to Color.White.copy(alpha = 0.25f),
-                                            feather to Color.White,
-                                            (1f - feather) to Color.White,
-                                            1f to Color.White.copy(alpha = 0.25f),
+                                val path = androidx.compose.ui.graphics.Path().apply {
+                                    addRoundRect(
+                                        androidx.compose.ui.geometry.RoundRect(
+                                            rect = rect,
+                                            cornerRadius = CornerRadius(radius, radius),
                                         ),
-                                        startX = rect.left,
-                                        endX = rect.right,
-                                    ),
-                                    topLeft = Offset(rect.left, rect.top),
-                                    size = Size(rect.width, rect.height),
-                                    cornerRadius = CornerRadius(radius, radius),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            },
+                                    )
+                                }
+                                clipPath(path) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            }
+                            .accentForegroundBrush(accent, enabled = true),
                     ) {
                         options.forEachIndexed { index, label ->
                             Box(
@@ -453,5 +443,6 @@ private val TRACK_PADDING = 4.dp
 private val LABEL_PADDING = 18.dp
 private val LABEL_VERTICAL_PADDING = 9.dp
 private val EDGE_FADE = 28.dp
-private const val PILL_DAMPING = 0.78f
+private const val PILL_DAMPING = 0.80f
+private const val PILL_STIFFNESS = 480f
 private const val DISABLED_LABEL_ALPHA = 0.3f

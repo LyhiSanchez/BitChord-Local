@@ -1054,16 +1054,34 @@ private fun SharedTransitionScope.ExpandedTabs(
                     }
 
                     // Pass 2 (Accent): identical metrics overlaid and clipped strictly to livePillRect
-                    // with subtle horizontal feathering so icons & labels shift to Accent (solid or Pastel Rainbow)
-                    // dynamically as the pill slides across them.
-                    if (showPill) {
+                    // so ONLY pixels covered by the glass pill receive Accent (solid or Pastel Rainbow),
+                    // while all other tabs stay 100% pure monochrome.
+                    // Shares the exact same enter/exit transition as Pass 1 so scroll-collapse
+                    // never duplicates or ghosts the active icon, and never flashes monochrome on frame 0.
+                    if (selectedTabIndex >= 0) {
                         CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides accentInk) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .accentForegroundBrush(accentSpec, enabled = true)
-                                    .clipAndFeatherToPill(pillRect = livePillRect),
+                                    .animateEnterExitTab(
+                                        sharedTransitionScope = this@ExpandedTabs,
+                                        animatedVisibilityScope = animatedVisibilityScope,
+                                    )
+                                    .clipAndFeatherToPill(
+                                        pillRect = {
+                                            if (tabWidthPx > 0f) {
+                                                livePillRect()
+                                            } else if (tabCount > 0 && size.width > 0f) {
+                                                val w = size.width / tabCount
+                                                val left = if (isRtl) size.width - (selectedTabIndex + 1) * w else selectedTabIndex * w
+                                                androidx.compose.ui.geometry.Rect(left, 0f, left + w, size.height)
+                                            } else {
+                                                androidx.compose.ui.geometry.Rect.Zero
+                                            }
+                                        },
+                                    )
+                                    .accentForegroundBrush(accentSpec, enabled = true),
                             ) {
                                 tabs.forEach { tab ->
                                     val isSelected = tab.key == selectedTabKey

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -359,23 +360,22 @@ internal class GlassPillMotion(
     }
 
     private companion object {
-        const val TRAVEL_STIFFNESS = 280.0
-        const val TRAVEL_DAMPING = 31.4
+        // Snappy ~130-150ms snap (dampingRatio ≈ 0.80, stiffness = 480).
+        const val TRAVEL_STIFFNESS = 480.0
+        const val TRAVEL_DAMPING = 35.0
 
-        /** Damping ratio 0.6 across, 0.7 down, so width overshoots a shade further. */
-        const val LIFT_STIFFNESS = 250.0
-        const val LIFT_DAMPING_X = 19.0
-        const val LIFT_DAMPING_Y = 22.1
+        const val LIFT_STIFFNESS = 460.0
+        const val LIFT_DAMPING_X = 34.0
+        const val LIFT_DAMPING_Y = 36.0
 
-        /** Critically damped and four times as stiff: the glass is on long before the size settles. */
-        const val MATERIAL_STIFFNESS = 1000.0
-        const val MATERIAL_DAMPING = 63.3
+        const val MATERIAL_STIFFNESS = 1200.0
+        const val MATERIAL_DAMPING = 69.0
 
-        const val HANDOVER_START = 0.92
-        const val HANDOVER_TAU = 0.09
-        const val GLASS_RETURN_TAU = 0.05
-        const val FOLLOW_TAU = 0.05
-        const val SIGN_TAU = 0.25
+        const val HANDOVER_START = 0.80
+        const val HANDOVER_TAU = 0.035
+        const val GLASS_RETURN_TAU = 0.025
+        const val FOLLOW_TAU = 0.022
+        const val SIGN_TAU = 0.16
 
         /** Semi-implicit Euler in 1/240 s substeps, so a long frame cannot blow it up. */
         fun springStep(
@@ -509,46 +509,37 @@ internal fun pillRectFor(center: Offset, size: Size): androidx.compose.ui.geomet
     )
 
 /**
- * Clips and softly feathers an overlaid Accent pass to the live [pillRect] capsule
- * in the draw phase (zero recomposition per frame). Icons and labels dynamically
- * shift to the Accent as the glass pill glides across them.
+ * Clips the overlaid Accent pass STRICTLY to the live [pillRect] rounded-capsule path
+ * in the draw phase (zero recomposition per frame).
+ *
+ * Every pixel outside [pillRect] is excluded completely, guaranteeing that unselected
+ * tabs stay 100% pure monochrome and ONLY pixels currently covered by the glass pill
+ * receive the Accent Color (solid or vibrant Pastel Rainbow).
  */
 internal fun Modifier.clipAndFeatherToPill(
-    pillRect: () -> androidx.compose.ui.geometry.Rect,
-    featherPx: Float = 10f,
-): Modifier = this
-    .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
-        val rect = pillRect()
-        if (rect.width <= 1f || rect.height <= 1f) {
-            drawRect(color = Color.Transparent, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-            return@drawWithContent
-        }
-        val radius = rect.height / 2f
-        val featherFraction = (featherPx / rect.width).coerceIn(0.02f, 0.18f)
-        val maskBrush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-            colorStops = arrayOf(
-                0f to Color.White.copy(alpha = 0.25f),
-                featherFraction to Color.White,
-                (1f - featherFraction) to Color.White,
-                1f to Color.White.copy(alpha = 0.25f),
+    pillRect: androidx.compose.ui.graphics.drawscope.DrawScope.() -> androidx.compose.ui.geometry.Rect,
+    @Suppress("UNUSED_PARAMETER") featherPx: Float = 10f,
+): Modifier = drawWithContent {
+    val rect = pillRect()
+    if (rect.width <= 1f || rect.height <= 1f) return@drawWithContent
+    val radius = rect.height / 2f
+    val path = androidx.compose.ui.graphics.Path().apply {
+        addRoundRect(
+            androidx.compose.ui.geometry.RoundRect(
+                rect = rect,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
             ),
-            startX = rect.left,
-            endX = rect.right,
-        )
-        drawRoundRect(
-            brush = maskBrush,
-            topLeft = Offset(rect.left, rect.top),
-            size = Size(rect.width, rect.height),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
-            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
         )
     }
+    clipPath(path) {
+        this@drawWithContent.drawContent()
+    }
+}
 
 /**
  * Draws refracted curved-end glass sheen, thin specular rim, and subtle top inner sheen
- * onto a pill capsule so both AGSL and fallback paths exhibit clear Liquid Glass depth.
+ * onto a pill capsule with ZERO interior blur so the resting active icon & label stay
+ * razor-sharp.
  */
 internal fun Modifier.refractedPillOverlay(
     darkTheme: Boolean,
@@ -561,34 +552,34 @@ internal fun Modifier.refractedPillOverlay(
     val radius = size.height / 2f
     val corner = androidx.compose.ui.geometry.CornerRadius(radius, radius)
 
-    // Subtle top-to-bottom internal glass sheen
+    // Subtle top-to-bottom internal glass sheen (clean, zero blur)
     val innerSheen = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color.White.copy(alpha = (if (darkTheme) 0.16f else 0.42f) * a),
-        0.48f to Color.White.copy(alpha = (if (darkTheme) 0.03f else 0.08f) * a),
-        1f to Color.White.copy(alpha = (if (darkTheme) 0.08f else 0.18f) * a),
+        0f to Color.White.copy(alpha = (if (darkTheme) 0.14f else 0.44f) * a),
+        0.48f to Color.White.copy(alpha = (if (darkTheme) 0.02f else 0.08f) * a),
+        1f to Color.White.copy(alpha = (if (darkTheme) 0.07f else 0.18f) * a),
     )
     drawRoundRect(brush = innerSheen, cornerRadius = corner)
 
     // Refracted curved-end lens falloff at left & right capsule ends
-    val edgeBand = (radius * 0.92f / size.width).coerceIn(0.08f, 0.34f)
-    val leftTint = if (isRainbow) com.music.bitchord.ui.theme.PastelRainbowDarkColors[0] else Color.White
-    val rightTint = if (isRainbow) com.music.bitchord.ui.theme.PastelRainbowDarkColors[4] else Color.White
+    val edgeBand = (radius * 0.92f / size.width).coerceIn(0.08f, 0.30f)
+    val leftTint = if (isRainbow) com.music.bitchord.ui.theme.PastelRainbowColors[0] else Color.White
+    val rightTint = if (isRainbow) com.music.bitchord.ui.theme.PastelRainbowColors[3] else Color.White
     val edgeRefraction = androidx.compose.ui.graphics.Brush.horizontalGradient(
         colorStops = arrayOf(
-            0f to leftTint.copy(alpha = (if (darkTheme) 0.24f else 0.48f) * a),
+            0f to leftTint.copy(alpha = (if (darkTheme) 0.24f else 0.46f) * a),
             edgeBand to Color.Transparent,
             (1f - edgeBand) to Color.Transparent,
-            1f to rightTint.copy(alpha = (if (darkTheme) 0.24f else 0.48f) * a),
+            1f to rightTint.copy(alpha = (if (darkTheme) 0.24f else 0.46f) * a),
         ),
     )
     drawRoundRect(brush = edgeRefraction, cornerRadius = corner)
 
-    // Thin specular rim border
+    // Crisp specular rim border
     val strokePx = 0.85.dp.toPx()
     val rimBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color.White.copy(alpha = (if (darkTheme) 0.34f else 0.78f) * a),
+        0f to Color.White.copy(alpha = (if (darkTheme) 0.38f else 0.84f) * a),
         0.5f to Color.White.copy(alpha = (if (darkTheme) 0.10f else 0.22f) * a),
-        1f to Color.White.copy(alpha = (if (darkTheme) 0.22f else 0.50f) * a),
+        1f to Color.White.copy(alpha = (if (darkTheme) 0.22f else 0.52f) * a),
     )
     drawRoundRect(
         brush = rimBrush,
@@ -599,7 +590,10 @@ internal fun Modifier.refractedPillOverlay(
     )
 }
 
-/** The flat pill: translucent glass fill with refracted curved ends and specular rim. */
+/**
+ * The resting pill rendered BEHIND the tabs with interior blur = 0f so the active
+ * Accent-colored icon & label stay completely sharp and unblurred.
+ */
 @Composable
 internal fun FlatSelectionPill(
     color: Color,
@@ -609,7 +603,7 @@ internal fun FlatSelectionPill(
     val accent = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
     val fillModifier = if (accent.isRainbow) {
         Modifier.background(
-            accent.glowHorizontalBrush(alpha = if (accent.darkTheme) 0.16f else 0.14f),
+            accent.glowHorizontalBrush(alpha = if (accent.darkTheme) 0.16f else 0.13f),
             shape,
         )
     } else {
@@ -623,18 +617,11 @@ internal fun FlatSelectionPill(
 }
 
 /**
- * The lifted pill: a lens over the tab bar that refracts the bar's own glass
- * and its tab row, drawn above both and free to stand past the bar's edges.
- *
- * Clear while it is lifted — the selection fill fades out as the material
- * comes on and back in as it goes — with a rim and a contact shadow that are
- * the first things shed on landing, and refraction that eases out behind them.
- * At the end of that it is drawing the bar, the fill and the tabs with no lens,
- * which is exactly what [FlatSelectionPill] under the tabs draws.
- *
- * Under [AppSettings.glassPerformance] it makes the same moves with no lens. The
- * fill stays on throughout, because with nothing bending behind it, a clear pill
- * would be a rim around nothing.
+ * The lifted dragging pill: an AGSL RuntimeShader optical lens over the tab bar that
+ * applies curved bevel UV displacement (outer ~22% band), subtle center magnification
+ * (~1.07x), RGB chromatic edge dispersion, and a crisp specular rim while dragging,
+ * then hands back cleanly (~130-150ms) to the razor-sharp resting [FlatSelectionPill]
+ * behind the active icon.
  */
 @Composable
 internal fun GlassSelectionPill(
@@ -664,7 +651,9 @@ internal fun GlassSelectionPill(
                         lens(
                             refractionHeight = LENS_HEIGHT.toPx() * motion.glassPresence,
                             refractionAmount = LENS_AMOUNT.toPx() * motion.material,
+                            depthEffect = true,
                             chromaticAberration = true,
+                            magnification = 1f + 0.07f * motion.material * motion.glassPresence,
                         )
                     }
                 },
@@ -688,8 +677,8 @@ internal fun GlassSelectionPill(
 /** The rim and its shadow are gone by the time the hand-off is 55% through. */
 private fun rimOf(presence: Float): Float = ((presence - 0.45f) / 0.55f).coerceIn(0f, 1f)
 
-private val LENS_HEIGHT = 12.dp
-private val LENS_AMOUNT = 14.dp
+private val LENS_HEIGHT = 16.dp
+private val LENS_AMOUNT = 18.dp
 
 private val PILL_SHADOW = Shadow(
     radius = 12.dp,

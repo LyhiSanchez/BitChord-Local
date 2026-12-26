@@ -1,14 +1,9 @@
 package com.music.bitchord.ui.screens
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,7 +30,6 @@ import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,12 +47,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,25 +65,23 @@ import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.ui.components.CoverPlaceholder
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
+import com.music.bitchord.ui.components.longPressMenuClickable
+import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.theme.AccentBrushSpec
 import com.music.bitchord.ui.theme.LocalAccentBrushSpec
-import com.music.bitchord.ui.theme.luminousGlassCardBorder
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-private val PlaylistOuterCardShape = RoundedCornerShape(26.dp)
-private val PlaylistCoverShape = RoundedCornerShape(22.dp)
-private val PlaylistRowShape = RoundedCornerShape(22.dp)
-private val PlaylistRowArtShape = RoundedCornerShape(16.dp)
+// Match Library's exact rounded-square proportions and grid spacing.
+private val PlaylistCoverShape = RoundedCornerShape(14.dp)
+private val PlaylistRowArtShape = RoundedCornerShape(10.dp)
+private val PLAYLIST_GRID_SPACING = 12.dp
 
 /**
- * Modernized Liquid Glass Playlists screen:
- * - Soft generous corner radii across cards, covers, and action pills.
- * - Top & bottom luminous viewport edge masks softly tinted by the active Accent
- *   (including Pastel Rainbow).
- * - Cover editing moved cleanly to a long-press gesture directly on the cover art
- *   with tactile scale pulse, haptic feedback, and brief accent glow highlight
- *   (no legacy corner badge). Normal tap strictly opens the playlist.
+ * Playlists screen with Library 2-column grid parity:
+ * - Full-column-width rounded-square covers with title & song count directly underneath
+ *   (no outer bordered card container, no 3-dots button, no corner change-cover badge).
+ * - Cover change and playlist actions live strictly on long-press (`longPressMenuClickable`),
+ *   with `Color.Transparent` metadata background for seamless Light/Dark long-press previews.
+ * - Subtle top & bottom luminous Accent viewport edge masks.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,7 +93,7 @@ fun PlaylistsScreen(
     onOpenPlaylist: (OfflinePlaylist) -> Unit,
     onPlaylistMenu: (OfflinePlaylist) -> Unit,
     onPlayPlaylist: (OfflinePlaylist) -> Unit,
-    onEditCover: (OfflinePlaylist) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onEditCover: (OfflinePlaylist) -> Unit,
     refreshing: Boolean,
     onRefresh: () -> Unit,
     pullState: PullToRefreshState,
@@ -145,7 +133,7 @@ fun PlaylistsScreen(
                             modifier = Modifier.weight(1f),
                         )
                         val pillInk = if (accent.isRainbow) {
-                            if (darkTheme) Color(0xFF14121A) else Color.White
+                            Color.White
                         } else {
                             MaterialTheme.colorScheme.onPrimary
                         }
@@ -196,24 +184,23 @@ fun PlaylistsScreen(
                 if (viewType == LibraryViewType.GRID) {
                     items(rows, key = { chunk -> "pl-grid:" + chunk.joinToString(",") { it.id } }) { chunk ->
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(PLAYLIST_GRID_SPACING),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = PAGE_GUTTER, vertical = 7.dp),
+                                .padding(horizontal = PAGE_GUTTER)
+                                .padding(bottom = 16.dp),
                         ) {
                             chunk.forEach { playlist ->
                                 PlaylistGridCard(
                                     playlist = playlist,
-                                    darkTheme = darkTheme,
                                     accent = accent,
                                     onClick = { onOpenPlaylist(playlist) },
-                                    onMenuClick = { onPlaylistMenu(playlist) },
+                                    onLongPress = { onPlaylistMenu(playlist) },
                                     onPlayClick = if (playlist.songs.isNotEmpty()) {
                                         { onPlayPlaylist(playlist) }
                                     } else {
                                         null
                                     },
-                                    onEditCover = { onEditCover(playlist) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -226,11 +213,8 @@ fun PlaylistsScreen(
                     items(playlists, key = { "pl-row:${it.id}" }) { playlist ->
                         PlaylistListRow(
                             playlist = playlist,
-                            darkTheme = darkTheme,
-                            accent = accent,
                             onClick = { onOpenPlaylist(playlist) },
-                            onMenuClick = { onPlaylistMenu(playlist) },
-                            onEditCover = { onEditCover(playlist) },
+                            onLongPress = { onPlaylistMenu(playlist) },
                         )
                     }
                 }
@@ -253,8 +237,6 @@ fun PlaylistsScreen(
                 }
             }
 
-            // Subtle top and bottom glowing edge masks tinted softly by the active Accent
-            // (including Pastel Rainbow) along the scroll viewport edges.
             PlaylistViewportGlowMasks(
                 accent = accent,
                 darkTheme = darkTheme,
@@ -266,8 +248,7 @@ fun PlaylistsScreen(
 
 /**
  * Non-interactive luminous edge fades pinned to the top and bottom of the Playlists
- * scroll viewport. Uses offscreen horizontal-by-vertical gradient masking so Pastel Rainbow
- * glows softly along the full width while fading smoothly into the viewport.
+ * scroll viewport, softly tinted by the active Accent (solid or vibrant Pastel Rainbow).
  */
 @Composable
 private fun PlaylistViewportGlowMasks(
@@ -276,18 +257,17 @@ private fun PlaylistViewportGlowMasks(
     modifier: Modifier = Modifier,
 ) {
     val peakAlpha = when {
-        accent.isRainbow && darkTheme -> 0.22f
-        accent.isRainbow -> 0.16f
-        darkTheme -> 0.16f
-        else -> 0.11f
+        accent.isRainbow && darkTheme -> 0.20f
+        accent.isRainbow -> 0.14f
+        darkTheme -> 0.14f
+        else -> 0.10f
     }
     Box(modifier) {
-        // Top glowing edge mask
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(58.dp)
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithCache {
                     val horizontal = accent.glowHorizontalBrush(peakAlpha)
@@ -302,12 +282,11 @@ private fun PlaylistViewportGlowMasks(
                     }
                 },
         )
-        // Bottom glowing edge mask
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(78.dp)
+                .height(72.dp)
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithCache {
                     val horizontal = accent.glowHorizontalBrush(peakAlpha)
@@ -326,122 +305,49 @@ private fun PlaylistViewportGlowMasks(
 }
 
 /**
- * Cover wrapper with long-press-to-edit gesture:
- * - Normal tap opens/plays the playlist with zero accidental cover edits.
- * - Long-press plays a subtle tactile spring scale pulse, haptic feedback, and a brief
- *   luminous accent glow highlight before launching the local image picker.
+ * Clean 2-column grid item matching Library's `AlbumGridCard`:
+ * - Full-column-width rounded-square cover (no outer bordered card container, no extra padding).
+ * - Title and song count directly underneath on a `Color.Transparent` surface.
+ * - No 3-dots (`⋮`) button and no corner "change cover" badge; long-press opens playlist actions.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TactileCoverContainer(
-    shape: Shape,
-    accent: AccentBrushSpec,
-    darkTheme: Boolean,
-    onTap: () -> Unit,
-    onLongPressEditCover: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val scale = remember { Animatable(1f) }
-    val glowAlpha = remember { Animatable(0f) }
-
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-            }
-            .clip(shape)
-            .combinedClickable(
-                onClick = onTap,
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    scope.launch {
-                        // Tactile scale pulse + brief accent glow highlight before opening picker.
-                        launch {
-                            scale.animateTo(0.94f, tween(90))
-                            scale.animateTo(1.03f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
-                            scale.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
-                        }
-                        launch {
-                            glowAlpha.animateTo(0.55f, tween(110))
-                            glowAlpha.animateTo(0f, tween(220))
-                        }
-                        delay(130)
-                        onLongPressEditCover()
-                    }
-                },
-            )
-            .luminousGlassCardBorder(shape = shape, darkTheme = darkTheme, accent = accent),
-    ) {
-        content()
-        if (glowAlpha.value > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(accent.glowHorizontalBrush(glowAlpha.value))
-                    .border(2.dp, accent.linearBrush(glowAlpha.value), shape),
-            )
-        }
-    }
-}
-
-@Composable
 private fun PlaylistGridCard(
     playlist: OfflinePlaylist,
-    darkTheme: Boolean,
     accent: AccentBrushSpec,
     onClick: () -> Unit,
-    onMenuClick: () -> Unit,
+    onLongPress: () -> Unit,
     onPlayClick: (() -> Unit)?,
-    onEditCover: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val countLabel = pluralStringResource(R.plurals.song_count_plural, playlist.songs.size, playlist.songs.size)
-    val cardFill = if (darkTheme) {
-        Color.White.copy(alpha = 0.06f)
-    } else {
-        Color.White.copy(alpha = 0.72f)
-    }
 
     Column(
         modifier = modifier
-            .clip(PlaylistOuterCardShape)
-            .background(cardFill)
-            .luminousGlassCardBorder(shape = PlaylistOuterCardShape, darkTheme = darkTheme, accent = accent)
-            .clickable(onClick = onClick)
-            .padding(10.dp),
+            .clip(PlaylistCoverShape)
+            .background(Color.Transparent)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
-        TactileCoverContainer(
-            shape = PlaylistCoverShape,
-            accent = accent,
-            darkTheme = darkTheme,
-            onTap = onClick,
-            onLongPressEditCover = onEditCover,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
+                .aspectRatio(1f)
+                .clip(PlaylistCoverShape)
+                .thumbnailBorder(PlaylistCoverShape),
         ) {
             PlaylistCoverArtwork(
                 playlist = playlist,
                 artPx = CARD_ART_PX,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Quick play button when the playlist has tracks (no legacy corner edit badge).
             if (onPlayClick != null) {
-                val playInk = if (accent.isRainbow) {
-                    if (darkTheme) Color(0xFF14121A) else Color.White
-                } else {
-                    MaterialTheme.colorScheme.onPrimary
-                }
+                val playInk = if (accent.isRainbow) Color.White else MaterialTheme.colorScheme.onPrimary
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(10.dp)
-                        .size(38.dp)
+                        .padding(8.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(accent.linearBrush())
                         .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape)
@@ -451,92 +357,17 @@ private fun PlaylistGridCard(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(R.string.play),
                         tint = playInk,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Spacer(Modifier.height(8.dp))
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 4.dp),
+                .background(Color.Transparent),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = playlist.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(
-                onClick = onMenuClick,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "More options",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistListRow(
-    playlist: OfflinePlaylist,
-    darkTheme: Boolean,
-    accent: AccentBrushSpec,
-    onClick: () -> Unit,
-    onMenuClick: () -> Unit,
-    onEditCover: () -> Unit,
-) {
-    val countLabel = pluralStringResource(R.plurals.song_count_plural, playlist.songs.size, playlist.songs.size)
-    val rowFill = if (darkTheme) {
-        Color.White.copy(alpha = 0.055f)
-    } else {
-        Color.White.copy(alpha = 0.72f)
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PAGE_GUTTER, vertical = 5.dp)
-            .clip(PlaylistRowShape)
-            .background(rowFill)
-            .luminousGlassCardBorder(shape = PlaylistRowShape, darkTheme = darkTheme, accent = accent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        TactileCoverContainer(
-            shape = PlaylistRowArtShape,
-            accent = accent,
-            darkTheme = darkTheme,
-            onTap = onClick,
-            onLongPressEditCover = onEditCover,
-            modifier = Modifier.size(60.dp),
-        ) {
-            PlaylistCoverArtwork(
-                playlist = playlist,
-                artPx = ROW_ART_PX,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = playlist.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -552,12 +383,61 @@ private fun PlaylistListRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onMenuClick) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = "More options",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PlaylistListRow(
+    playlist: OfflinePlaylist,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val countLabel = pluralStringResource(R.plurals.song_count_plural, playlist.songs.size, playlist.songs.size)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .longPressMenuClickable(
+                onClick = onClick,
+                onLongClick = onLongPress,
+                liftPadding = PaddingValues(horizontal = PAGE_GUTTER),
+            )
+            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(PlaylistRowArtShape)
+                .thumbnailBorder(PlaylistRowArtShape),
+        ) {
+            PlaylistCoverArtwork(
+                playlist = playlist,
+                artPx = ROW_ART_PX,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .background(Color.Transparent),
+        ) {
+            Text(
+                text = playlist.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = countLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

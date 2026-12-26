@@ -3432,7 +3432,7 @@ private fun AccentColorPicker(
                 val swatchArgb = resolveAccentArgb(preset, customHex, darkTheme)
                 val swatchColor = Color(swatchArgb)
                 val checkTint = when (preset) {
-                    AccentColorPreset.PASTEL_RAINBOW -> if (darkTheme) Color(0xFF1A1625) else Color.White
+                    AccentColorPreset.PASTEL_RAINBOW -> Color.White
                     else -> if (isLightAccentColor(swatchArgb)) Color.Black else Color.White
                 }
                 val ringColor = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent
@@ -3461,16 +3461,11 @@ private fun AccentColorPicker(
                             .clip(CircleShape)
                             .then(
                                 when (preset) {
-                                    AccentColorPreset.PASTEL_RAINBOW -> {
-                                        val stops = if (darkTheme) {
-                                            com.music.bitchord.ui.theme.PastelRainbowDarkColors
-                                        } else {
-                                            com.music.bitchord.ui.theme.PastelRainbowLightColors
-                                        }
-                                        Modifier.background(
-                                            androidx.compose.ui.graphics.Brush.linearGradient(stops),
-                                        )
-                                    }
+                                    AccentColorPreset.PASTEL_RAINBOW -> Modifier.background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            com.music.bitchord.ui.theme.PastelRainbowColors,
+                                        ),
+                                    )
                                     AccentColorPreset.CUSTOM -> {
                                         if (isSelected && parseAccentHex(customHex) != null) {
                                             Modifier.background(swatchColor)
