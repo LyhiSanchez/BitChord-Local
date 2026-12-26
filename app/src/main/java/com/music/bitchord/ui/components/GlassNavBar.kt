@@ -243,7 +243,7 @@ fun GlassNavBar(
             tabInlineContentPadding = PaddingValues(11.dp),
             tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING),
             // Decouple the floating mini-player capsule cleanly above the bottom nav dock.
-            componentSpacing = 10.dp,
+            componentSpacing = 12.dp,
             // Collapsed, two symmetric circles flank the compact now-playing
             // capsule with consistent horizontal spacing.
             inlineComponentSpacing = INLINE_SPACING,

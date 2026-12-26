@@ -31,7 +31,7 @@ import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.drawBackdrop
 import com.music.bitchord.ui.components.backdrop.effects.blur
 import com.music.bitchord.ui.components.backdrop.effects.colorControls
-import com.music.bitchord.ui.components.backdrop.effects.lens
+import com.music.bitchord.ui.components.backdrop.effects.liquidGlassEdgeRefraction
 import com.music.bitchord.ui.components.backdrop.highlight.Highlight
 import com.music.bitchord.ui.components.backdrop.highlight.HighlightElement
 import com.music.bitchord.ui.components.backdrop.internal.ShapeProvider
@@ -62,9 +62,6 @@ fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= B
 /** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
 private const val VIBRANCY = 1f
 private const val BLUR_RADIUS_DP = 8f
-private const val LENS_HEIGHT = 0.5f
-private const val LENS_AMOUNT = 0.5f
-private const val LENS_MAX_DP = 48f
 private const val SURFACE_OPACITY = 0.4f
 
 /**
@@ -230,14 +227,15 @@ fun Modifier.liquidGlass(
     val resolutionScale = if (glassPerformance) FROST_RESOLUTION_SCALE else GLASS_RESOLUTION_SCALE
     val blurRadiusDp = if (glassPerformance) FROST_BLUR_RADIUS_DP else BLUR_RADIUS_DP
     val blurPx = with(density) { blurRadiusDp.dp.toPx() } * resolutionScale
-    val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
-    val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
-    val themeTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val themeTint = if (isLight) {
         Color(0xFFFAFAFA)
     } else {
         Color(0xFF121212)
     }
     val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = SURFACE_OPACITY)
+    val edgeRefractionPx = with(density) { 10.dp.toPx() } * resolutionScale
+    val edgeDispersionPx = (1.1f * resolutionScale).coerceAtLeast(0.5f)
 
     return drawBackdrop(
         backdrop = backdrop,
@@ -246,11 +244,12 @@ fun Modifier.liquidGlass(
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
             blur(blurPx)
             if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                lens(
-                    refractionHeight = lensHeightPx,
-                    refractionAmount = lensAmountPx,
-                    depthEffect = true,
-                    chromaticAberration = true,
+                liquidGlassEdgeRefraction(
+                    refractionStrength = edgeRefractionPx,
+                    dispersionPx = edgeDispersionPx,
+                    bevelFraction = 0.22f,
+                    rimIntensity = 0.72f,
+                    isDark = !isLight,
                 )
             }
         },
