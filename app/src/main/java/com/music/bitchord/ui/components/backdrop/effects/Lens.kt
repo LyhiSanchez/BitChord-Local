@@ -16,16 +16,99 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.music.bitchord.ui.components.backdrop.BackdropEffectScope
+import com.music.bitchord.ui.components.backdrop.internal.LiquidGlassEdgeRefractionShaderString
+import com.music.bitchord.ui.components.backdrop.internal.LiquidGlassPillRefractionShaderString
 import com.music.bitchord.ui.components.backdrop.internal.RoundedRectRefractionShaderString
 import com.music.bitchord.ui.components.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
 import com.music.bitchord.ui.components.backdrop.internal.RuntimeShaderEffect
 import com.music.bitchord.ui.components.backdrop.isRuntimeShaderSupported
 
+/**
+ * Strong optical AGSL lens refraction for the draggable Liquid Glass selection pill.
+ * Reuses a cached [android.graphics.RuntimeShader] instance and only updates uniforms
+ * per frame (zero shader reallocations).
+ */
+fun BackdropEffectScope.liquidGlassPillRefraction(
+    refractionStrength: Float,
+    dispersionPx: Float,
+    zoom: Float,
+    bevelFraction: Float = 0.25f,
+    dragProgress: Float = 0f,
+    rimIntensity: Float = 1f,
+    isDark: Boolean = true,
+) {
+    if (!isRuntimeShaderSupported()) return
+    val w = size.width
+    val h = size.height
+    if (w <= 1f || h <= 1f) return
+
+    val pad = padding
+    val layerW = w + pad * 2f
+    val layerH = h + pad * 2f
+    val cornerRadius = cornerRadii?.firstOrNull() ?: (minOf(w, h) * 0.5f)
+    val shader = obtainRuntimeShader(
+        "LiquidGlassPillRefraction",
+        LiquidGlassPillRefractionShaderString,
+    )
+    shader.apply {
+        setFloatUniform("resolution", layerW, layerH)
+        setFloatUniform("pillRect", pad, pad, pad + w, pad + h)
+        setFloatUniform("cornerRadius", cornerRadius)
+        setFloatUniform("refractionStrength", refractionStrength.fastCoerceAtLeast(0f))
+        setFloatUniform("dispersion", dispersionPx.fastCoerceAtLeast(0f))
+        setFloatUniform("zoom", zoom.fastCoerceAtLeast(1f))
+        setFloatUniform("bevelFraction", bevelFraction.coerceIn(0.14f, 0.40f))
+        setFloatUniform("dragProgress", dragProgress.coerceIn(0f, 1f))
+        setFloatUniform("rimIntensity", rimIntensity.coerceIn(0f, 1f))
+        setFloatUniform("isDark", if (isDark) 1f else 0f)
+    }
+    effect(RuntimeShaderEffect(shader, "content"))
+}
+
+/**
+ * Lighter AGSL edge-refraction border for the outer floating dock and mini-player pill,
+ * gently bending scrolling content along the curved top/bottom glass edges.
+ */
+fun BackdropEffectScope.liquidGlassEdgeRefraction(
+    refractionStrength: Float,
+    dispersionPx: Float,
+    bevelFraction: Float = 0.20f,
+    rimIntensity: Float = 0.75f,
+    isDark: Boolean = true,
+) {
+    if (!isRuntimeShaderSupported()) return
+    if (refractionStrength <= 0f) return
+    val w = size.width
+    val h = size.height
+    if (w <= 1f || h <= 1f) return
+
+    val pad = padding
+    val layerW = w + pad * 2f
+    val layerH = h + pad * 2f
+    val cornerRadius = cornerRadii?.firstOrNull() ?: (minOf(w, h) * 0.5f)
+    val shader = obtainRuntimeShader(
+        "LiquidGlassEdgeRefraction",
+        LiquidGlassEdgeRefractionShaderString,
+    )
+    shader.apply {
+        setFloatUniform("resolution", layerW, layerH)
+        setFloatUniform("pillRect", pad, pad, pad + w, pad + h)
+        setFloatUniform("cornerRadius", cornerRadius)
+        setFloatUniform("refractionStrength", refractionStrength.fastCoerceAtLeast(0f))
+        setFloatUniform("dispersion", dispersionPx.fastCoerceAtLeast(0f))
+        setFloatUniform("bevelFraction", bevelFraction.coerceIn(0.10f, 0.32f))
+        setFloatUniform("rimIntensity", rimIntensity.coerceIn(0f, 1f))
+        setFloatUniform("isDark", if (isDark) 1f else 0f)
+    }
+    effect(RuntimeShaderEffect(shader, "content"))
+}
+
 fun BackdropEffectScope.lens(
     @FloatRange(from = 0.0) refractionHeight: Float,
     @FloatRange(from = 0.0) refractionAmount: Float,
     depthEffect: Boolean = false,
-    chromaticAberration: Boolean = false
+    chromaticAberration: Boolean = false,
+    magnification: Float = 1f,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
@@ -58,6 +141,7 @@ fun BackdropEffectScope.lens(
                 setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
                 if (chromaticAberration) {
                     setFloatUniform("chromaticAberration", 1f)
+                    setFloatUniform("magnification", magnification)
                 }
             }
             RuntimeShaderEffect(shader, "content")

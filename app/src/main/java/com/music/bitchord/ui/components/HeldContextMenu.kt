@@ -12,15 +12,31 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -28,10 +44,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -44,13 +61,26 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.music.bitchord.R
+import com.music.bitchord.data.LocalGroups
+import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.CARD_ART_PX
+import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.player.PlayerBackHandler
 import com.music.bitchord.ui.player.additiveChrome
+import com.music.bitchord.ui.screens.PlaylistCoverArtwork
 import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -147,25 +177,39 @@ fun <T : Any> HeldContextMenu(
 
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
-    // Plain white or black at half strength, so the blur shows through as
-    // frost rather than the surface greys reading as a flat slab over it. With
-    // no blur behind there is nothing for that to frost, so the plate firms up
-    // to stay legible over the bare scrim.
-    val plate = (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
-    val hairline = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+    // Single unified Liquid Glass surface matching the floating menu panel below it.
+    // The drop shadow is drawn on a separate sibling plate behind this card so HWUI never
+    // bleeds a dark/gray rectangle through the translucent Light Theme glass.
+    val plate = (if (dark) Color(0xFF141418) else Color(0xFFF6F6FA)).copy(
+        alpha = if (reduceDynamicBlur) 0.88f else if (dark) 0.36f else 0.48f,
+    )
+    val internalSheen = remember(dark) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (dark) 0.14f else 0.38f),
+            0.35f to Color.White.copy(alpha = if (dark) 0.03f else 0.08f),
+            1f to Color.White.copy(alpha = if (dark) 0.06f else 0.16f),
+        )
+    }
+    val hairline = remember(dark) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (dark) 0.34f else 0.86f),
+            0.45f to (if (dark) Color.White else Color.Black).copy(alpha = if (dark) 0.10f else 0.08f),
+            1f to Color.White.copy(alpha = if (dark) 0.20f else 0.56f),
+        )
+    }
+    val menuHairline = if (dark) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.72f)
     // The scrim does less work when the blur is there to push the page back,
     // and more when it is the only thing doing it.
     val scrimColor = when {
-        reduceDynamicBlur && dark -> Color.Black.copy(alpha = 0.62f)
-        reduceDynamicBlur -> Color.Black.copy(alpha = 0.36f)
-        dark -> Color.Black.copy(alpha = 0.30f)
-        else -> Color.Black.copy(alpha = 0.10f)
+        reduceDynamicBlur && dark -> Color.Black.copy(alpha = 0.56f)
+        reduceDynamicBlur -> Color.Black.copy(alpha = 0.30f)
+        dark -> Color.Black.copy(alpha = 0.24f)
+        else -> Color.Black.copy(alpha = 0.08f)
     }
-    val cardShape = RoundedCornerShape(CARD_RADIUS)
+    val cardShape = remember { RoundedCornerShape(CARD_RADIUS).continuous() }
+    val cardShadowShape = remember { RoundedCornerShape(CARD_RADIUS) }
     val platePadding = 8.dp
-    // The picture's corners run parallel to the plate's. It is taken inside
-    // whatever clip the item had, so a card rounded by a parent comes up
-    // square — and a square on a rounded plate reads as cut out of it.
+    // The picture's corners run parallel to the plate's.
     val pictureShape = RoundedCornerShape(CARD_RADIUS - platePadding)
 
     val insets = WindowInsets.safeDrawing
@@ -207,15 +251,21 @@ fun <T : Any> HeldContextMenu(
                         onClick = onDismiss,
                     ),
             )
-            // The held item, on its plate. Sized by the layout below to the
-            // item's own bounds plus the plate's margin.
+            // Separate outer shadow plate so HWUI never renders a grey shadow fill
+            // underneath the translucent Light Theme preview card.
+            if (reduceMotion) {
+                Spacer(Modifier)
+            } else {
+                Box(Modifier.iosMenuShadow(cardShadowShape))
+            }
+            // The held item on one seamless Liquid Glass plate (transparent metadata container).
             Box(
                 Modifier
-                    .then(if (reduceMotion) Modifier else Modifier.shadow(20.dp, cardShape, clip = false))
                     .pointerInput(Unit) {}
                     .clip(cardShape)
                     .background(plate)
-                    .border(0.5.dp, hairline, cardShape)
+                    .background(internalSheen)
+                    .border(0.85.dp, hairline, cardShape)
                     .then(
                         if (onPreviewClick != null) {
                             Modifier.clickable(enabled = open) { onPreviewClick(menuItem) }
@@ -227,7 +277,9 @@ fun <T : Any> HeldContextMenu(
             ) {
                 val renderPreview = if (requested != null) preview else lastPreview
                 if (renderPreview != null) {
-                    renderPreview(menuItem)
+                    Box(Modifier.fillMaxSize().background(Color.Transparent)) {
+                        renderPreview(menuItem)
+                    }
                 } else heldItem.image?.let { image ->
                     Image(
                         bitmap = image,
@@ -243,7 +295,7 @@ fun <T : Any> HeldContextMenu(
                     .pointerInput(Unit) {}
                     // The same frosted plate the held item sits on, so the
                     // item and its menu read as one thing lifted off the page.
-                    .iosMenuPanel(fillOverride = plate, rimOverride = hairline)
+                    .iosMenuPanel(fillOverride = plate, rimOverride = menuHairline)
                     .padding(vertical = 8.dp),
             ) {
                 // Added onto the plate, on a dark one only: see [IosMenuPopover].
@@ -265,26 +317,20 @@ fun <T : Any> HeldContextMenu(
 
         // The held item, in this layout's own coordinates.
         val itemBounds = heldItem.bounds.translate(-overlayOffset)
-        // The plate at the item's own size, so at rest the picture on it is
-        // pixel for pixel what was held; a full-width row is then scaled down
-        // just enough for the plate to clear the screen edges.
         val plateW = (itemBounds.width.roundToInt() + pad * 2).coerceAtLeast(1)
         val plateH = (itemBounds.height.roundToInt() + pad * 2).coerceAtLeast(1)
-        val card = measurables[1].measure(Constraints.fixed(plateW, plateH))
+        val shadowPlate = measurables[1].measure(Constraints.fixed(plateW, plateH))
+        val card = measurables[2].measure(Constraints.fixed(plateW, plateH))
         val liftScale = ((width - margin * 2f) / plateW).coerceAtMost(1f)
         val visualW = plateW * liftScale
         val visualH = plateH * liftScale
 
         val menuWidth = (width - margin * 2).coerceAtMost(IosMenuWidth.roundToPx()).coerceAtLeast(0)
         val menuMaxHeight = (bottom - top - visualH.roundToInt() - gap).coerceAtLeast(0)
-        val menu = measurables[2].measure(
+        val menu = measurables[3].measure(
             Constraints(minWidth = menuWidth, maxWidth = menuWidth, maxHeight = menuMaxHeight),
         )
 
-        // Where the lifted item rests. It stays where it was held whenever the
-        // menu fits beside it; the menu goes below by preference and above
-        // when the item is low on screen, and only when neither fits does the
-        // item climb to make room.
         val visualLeft = (itemBounds.center.x - visualW / 2f)
             .coerceIn(margin.toFloat(), (width - margin - visualW).coerceAtLeast(margin.toFloat()))
         var visualTop = (itemBounds.center.y - visualH / 2f)
@@ -301,9 +347,6 @@ fun <T : Any> HeldContextMenu(
         val visualCenterX = visualLeft + visualW / 2f
         val visualCenterY = visualTop + visualH / 2f
 
-        // The menu hangs off the item's nearer edge: its start for an item on
-        // the left of the screen, its end for one on the right — a grid's
-        // right-hand column keeps its menu under itself.
         val alignEnd = visualCenterX > width / 2f
         val menuX = (if (alignEnd) visualLeft + visualW - menuWidth else visualLeft).roundToInt()
             .coerceIn(margin, (width - margin - menuWidth).coerceAtLeast(margin))
@@ -313,40 +356,35 @@ fun <T : Any> HeldContextMenu(
             (visualTop - gap - menu.height).roundToInt()
         }
 
-        // The card is placed at its natural size and scaled about its centre,
-        // so its centre is where the visual rectangle's is.
         val cardX = (visualCenterX - plateW / 2f).roundToInt()
         val cardY = (visualCenterY - plateH / 2f).roundToInt()
-        // How far the card travels back to sit over what was held. At rest
-        // in the list it is unscaled, so the picture lands exactly on the item.
         val fromDx = itemBounds.center.x - visualCenterX
         val fromDy = itemBounds.center.y - visualCenterY
 
+        val cardLayer: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
+            val p = progress.value
+            if (reduceMotion) {
+                scaleX = liftScale
+                scaleY = liftScale
+                alpha = p.coerceIn(0f, 1f)
+            } else {
+                val scale = lerp(1f, liftScale, p)
+                scaleX = scale
+                scaleY = scale
+                translationX = lerp(fromDx, 0f, p)
+                translationY = lerp(fromDy, 0f, p)
+                alpha = (p * 3f).coerceIn(0f, 1f)
+            }
+        }
+
         layout(width, height) {
             backdrop.place(0, 0)
-            card.placeWithLayer(cardX, cardY) {
-                val p = progress.value
-                if (reduceMotion) {
-                    scaleX = liftScale
-                    scaleY = liftScale
-                    alpha = p.coerceIn(0f, 1f)
-                } else {
-                    val scale = lerp(1f, liftScale, p)
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = lerp(fromDx, 0f, p)
-                    translationY = lerp(fromDy, 0f, p)
-                    // Quick, because it starts over the very item it copies:
-                    // only the plate and shadow arriving are new.
-                    alpha = (p * 3f).coerceIn(0f, 1f)
-                }
-            }
+            shadowPlate.placeWithLayer(cardX, cardY, layerBlock = cardLayer)
+            card.placeWithLayer(cardX, cardY, layerBlock = cardLayer)
             menu.placeWithLayer(menuX, menuY) {
                 val p = progress.value
                 alpha = ((p - 0.1f) / 0.9f).coerceIn(0f, 1f)
                 if (!reduceMotion) {
-                    // Grows out of the corner nearest the item, and travels
-                    // with it.
                     transformOrigin = TransformOrigin(
                         pivotFractionX = if (alignEnd) 1f else 0f,
                         pivotFractionY = if (menuBelow) 0f else 1f,
@@ -356,6 +394,229 @@ fun <T : Any> HeldContextMenu(
                     scaleY = scale
                     translationX = lerp(fromDx, 0f, p)
                     translationY = lerp(fromDy, 0f, p)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean, seamless Liquid Glass preview content for a held song.
+ * Uses [Color.Transparent] behind the title & artist metadata so Light and Dark themes
+ * render the entire floating card as one unified surface with no inner box artifact.
+ */
+@Composable
+fun HeldSongPreview(song: Song, modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val titleColor = if (dark) Color(0xFFF5F5F8) else Color(0xFF121216)
+    val subtitleColor = titleColor.copy(alpha = if (dark) 0.68f else 0.62f)
+    val artShape = RoundedCornerShape(10.dp)
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Transparent)) {
+        val isRow = maxWidth > maxHeight * 1.35f
+        if (isRow) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxSize().background(Color.Transparent).padding(horizontal = 4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight(0.86f)
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .thumbnailBorder(RoundedCornerShape(8.dp)),
+                ) {
+                    CoverPlaceholder(Icons.Rounded.MusicNote, Modifier.fillMaxSize())
+                    song.thumbnailUrl?.takeIf(String::isNotBlank)?.let { url ->
+                        AsyncImage(
+                            model = url.artworkAt(ROW_ART_PX),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f).background(Color.Transparent)) {
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = song.artist.ifBlank { stringResource(R.string.unknown_artist) },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().background(Color.Transparent),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(artShape)
+                        .thumbnailBorder(artShape),
+                ) {
+                    CoverPlaceholder(Icons.Rounded.MusicNote, Modifier.fillMaxSize())
+                    song.thumbnailUrl?.takeIf(String::isNotBlank)?.let { url ->
+                        AsyncImage(
+                            model = url.artworkAt(CARD_ART_PX),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Transparent)
+                        .padding(horizontal = 2.dp),
+                ) {
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = song.artist.ifBlank { stringResource(R.string.unknown_artist) },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean, seamless Liquid Glass preview content for a held album, artist, folder, or playlist.
+ * Always keeps [Color.Transparent] behind the title & subtitle metadata block.
+ */
+@Composable
+fun HeldBrowsePreview(target: BrowseTarget, modifier: Modifier = Modifier) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val titleColor = if (dark) Color(0xFFF5F5F8) else Color(0xFF121216)
+    val subtitleColor = titleColor.copy(alpha = if (dark) 0.68f else 0.62f)
+    val offlinePlaylist = remember(target.browseId) { OfflinePlaylists.get(target.browseId) }
+    val countLabel = if (offlinePlaylist != null) {
+        pluralStringResource(R.plurals.song_count_plural, offlinePlaylist.songs.size, offlinePlaylist.songs.size)
+    } else if (target.subtitle.isNotBlank()) {
+        target.subtitle
+    } else if (target.songs.isNotEmpty()) {
+        pluralStringResource(R.plurals.song_count_plural, target.songs.size, target.songs.size)
+    } else {
+        ""
+    }
+    val placeholderIcon = when {
+        OfflinePlaylists.isLikedPage(target.browseId) -> Icons.Rounded.Favorite
+        target.browseId != null && LocalGroups.isDirectory(target.browseId) -> Icons.Rounded.Folder
+        target.type == BrowseType.PLAYLIST -> Icons.AutoMirrored.Rounded.QueueMusic
+        target.type == BrowseType.ARTIST -> Icons.Rounded.Person
+        else -> Icons.Rounded.Album
+    }
+    val artShape = RoundedCornerShape(10.dp)
+    val artworkContent: @Composable (Int, Modifier) -> Unit = { px, artMod ->
+        if (offlinePlaylist != null) {
+            PlaylistCoverArtwork(playlist = offlinePlaylist, artPx = px, modifier = artMod)
+        } else {
+            val art = target.thumbnailUrl ?: target.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+            Box(artMod) {
+                CoverPlaceholder(placeholderIcon, Modifier.fillMaxSize())
+                if (!art.isNullOrBlank()) {
+                    AsyncImage(
+                        model = art.artworkAt(px),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Transparent)) {
+        val isRow = maxWidth > maxHeight * 1.35f
+        if (isRow) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxSize().background(Color.Transparent).padding(horizontal = 4.dp),
+            ) {
+                artworkContent(
+                    ROW_ART_PX,
+                    Modifier
+                        .fillMaxHeight(0.86f)
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .thumbnailBorder(RoundedCornerShape(8.dp)),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f).background(Color.Transparent)) {
+                    Text(
+                        text = target.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (countLabel.isNotBlank()) {
+                        Text(
+                            text = countLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = subtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().background(Color.Transparent),
+            ) {
+                artworkContent(
+                    CARD_ART_PX,
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(artShape)
+                        .thumbnailBorder(artShape),
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Transparent)
+                        .padding(horizontal = 2.dp),
+                ) {
+                    Text(
+                        text = target.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (countLabel.isNotBlank()) {
+                        Text(
+                            text = countLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = subtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

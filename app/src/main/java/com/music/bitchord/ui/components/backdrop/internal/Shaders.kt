@@ -103,6 +103,7 @@ uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
 uniform float chromaticAberration;
+uniform float magnification;
 
 $RoundedRectSDF
 
@@ -114,10 +115,13 @@ half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
     float radius = radiusAt(coord, cornerRadii);
+    float mag = max(magnification, 1.0);
+    float2 centerOrigin = halfSize - offset;
+    float2 magCoord = centerOrigin + centeredCoord / mag;
     
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     if (-sd >= refractionHeight) {
-        return content.eval(coord);
+        return content.eval(magCoord);
     }
     sd = min(sd, 0.0);
     
@@ -125,7 +129,7 @@ half4 main(float2 coord) {
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
     
-    float2 refractedCoord = coord + d * grad;
+    float2 refractedCoord = magCoord + d * grad;
     float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
     float2 dispersedCoord = d * grad * dispersionIntensity;
     
@@ -210,4 +214,174 @@ half4 main(float2 coord) {
     float intensity = pow(abs(d), falloff);
     float t = step(0.0, d);
     return half4(t, t, t, 1.0) * intensity;
+}"""
+
+@Language("AGSL")
+internal const val LiquidGlassPillRefractionShaderString = """
+uniform shader content;
+
+uniform float2 resolution;
+uniform float4 pillRect;
+uniform float cornerRadius;
+uniform float refractionStrength;
+uniform float dispersion;
+uniform float zoom;
+uniform float bevelFraction;
+uniform float dragProgress;
+uniform float rimIntensity;
+uniform float isDark;
+
+$RoundedRectSDF
+
+float meniscusProfile(float edgeT) {
+    float circular = 1.0 - sqrt(max(0.0, 1.0 - edgeT * edgeT));
+    float smoothT = edgeT * edgeT * (3.0 - 2.0 * edgeT);
+    return mix(smoothT, circular, 0.65);
+}
+
+half4 samplePremulClamped(float2 uv, float2 maxCoord) {
+    return content.eval(clamp(uv, float2(0.0), maxCoord));
+}
+
+half4 main(float2 coord) {
+    float2 maxCoord = max(resolution - float2(1.0), float2(1.0));
+    float2 pillSize = max(pillRect.zw - pillRect.xy, float2(1.0));
+    float2 halfSize = pillSize * 0.5;
+    float2 center = (pillRect.xy + pillRect.zw) * 0.5;
+    float2 p = coord - center;
+    float r = clamp(cornerRadius, 1.0, min(halfSize.x, halfSize.y));
+
+    float sd = sdRoundedRect(p, halfSize, r);
+    if (sd > 0.0) {
+        return samplePremulClamped(coord, maxCoord);
+    }
+
+    float depth = -sd;
+    float minDim = min(pillSize.x, pillSize.y);
+    float bevelWidth = max(5.0, minDim * clamp(bevelFraction, 0.14, 0.40));
+    float edgeT = clamp(1.0 - depth / bevelWidth, 0.0, 1.0);
+
+    // Smooth outward surface normal along the rounded capsule perimeter.
+    float gradR = min(r * 1.15, min(halfSize.x, halfSize.y));
+    float2 n = gradSdRoundedRect(p, halfSize, gradR);
+    float nLen = length(n);
+    n = (nLen > 0.0001) ? (n / nLen) : float2(0.0, -1.0);
+
+    // Subtle convex center lens magnification (~1.05x-1.10x).
+    float2 normP = p / max(halfSize, float2(1.0));
+    float radialSq = clamp(dot(normP, normP), 0.0, 1.0);
+    float localZoom = mix(max(1.0, zoom), 1.0, radialSq * 0.22);
+    float2 zoomedCoord = center + p / localZoom;
+
+    // Strong curved Snell-like bevel displacement pulling edge content inward/outward
+    // so icons, labels, and edges visibly bend as the pill border glides across them.
+    float curve = meniscusProfile(edgeT);
+    float disp = curve * refractionStrength * (1.0 + 0.35 * dragProgress);
+    float2 refractedCoord = zoomedCoord - n * disp;
+
+    // Chromatic dispersion strictly along the curved bevel rim (1-2.5 px).
+    float caMask = pow(edgeT, 1.75);
+    float caShift = dispersion * caMask * (1.0 + 0.25 * dragProgress);
+    half4 baseSample = samplePremulClamped(refractedCoord, maxCoord);
+    half4 col;
+    if (caShift > 0.05) {
+        half4 rSample = samplePremulClamped(refractedCoord - n * caShift, maxCoord);
+        half4 bSample = samplePremulClamped(refractedCoord + n * caShift, maxCoord);
+        half alpha = clamp((rSample.a + baseSample.a * 2.0 + bSample.a) * 0.25, 0.0, 1.0);
+        half3 rgb = half3(rSample.r, baseSample.g, bSample.b);
+        col = half4(min(rgb, half3(alpha)), alpha);
+    } else {
+        col = baseSample;
+    }
+
+    // Crisp top/bottom specular rim highlight + curved end catch.
+    float rimBand = 1.0 - smoothstep(0.0, 3.2, depth);
+    float topCatch = pow(max(0.0, -n.y), 1.35);
+    float bottomCatch = pow(max(0.0, n.y), 1.65) * 0.68;
+    float sideCatch = pow(abs(n.x), 2.4) * 0.38;
+    float rimGlow = rimBand * (topCatch + bottomCatch + sideCatch) * rimIntensity;
+
+    // Subtle inner bevel contrast ring to convey thick optical glass.
+    float innerContrast = (1.0 - smoothstep(1.5, max(2.0, bevelWidth * 0.55), depth)) *
+        smoothstep(0.0, 2.2, depth) * (0.04 + 0.03 * isDark) * rimIntensity;
+
+    // Ultra-light top convex glass sheen (crystal clear interior).
+    float sheen = (1.0 - smoothstep(-0.95, 0.25, n.y)) * (0.04 + 0.05 * (1.0 - isDark)) *
+        (1.0 - 0.35 * dragProgress) * rimIntensity;
+
+    float addWhite = rimGlow * (isDark > 0.5 ? 0.44 : 0.72) + sheen;
+    half3 finalRgb = col.rgb * half(1.0 - innerContrast) + half3(half(addWhite) * col.a);
+    finalRgb = clamp(finalRgb, half3(0.0), half3(col.a));
+    return half4(finalRgb, col.a);
+}"""
+
+@Language("AGSL")
+internal const val LiquidGlassEdgeRefractionShaderString = """
+uniform shader content;
+
+uniform float2 resolution;
+uniform float4 pillRect;
+uniform float cornerRadius;
+uniform float refractionStrength;
+uniform float dispersion;
+uniform float bevelFraction;
+uniform float rimIntensity;
+uniform float isDark;
+
+$RoundedRectSDF
+
+half4 samplePremulClamped(float2 uv, float2 maxCoord) {
+    return content.eval(clamp(uv, float2(0.0), maxCoord));
+}
+
+half4 main(float2 coord) {
+    float2 maxCoord = max(resolution - float2(1.0), float2(1.0));
+    float2 pillSize = max(pillRect.zw - pillRect.xy, float2(1.0));
+    float2 halfSize = pillSize * 0.5;
+    float2 center = (pillRect.xy + pillRect.zw) * 0.5;
+    float2 p = coord - center;
+    float r = clamp(cornerRadius, 1.0, min(halfSize.x, halfSize.y));
+
+    float sd = sdRoundedRect(p, halfSize, r);
+    if (sd > 0.0) {
+        return samplePremulClamped(coord, maxCoord);
+    }
+
+    float depth = -sd;
+    float minDim = min(pillSize.x, pillSize.y);
+    float bevelWidth = max(4.0, minDim * clamp(bevelFraction, 0.10, 0.32));
+    if (depth >= bevelWidth) {
+        return samplePremulClamped(coord, maxCoord);
+    }
+
+    float edgeT = clamp(1.0 - depth / bevelWidth, 0.0, 1.0);
+    float curve = 1.0 - sqrt(max(0.0, 1.0 - edgeT * edgeT));
+    float gradR = min(r * 1.15, min(halfSize.x, halfSize.y));
+    float2 n = gradSdRoundedRect(p, halfSize, gradR);
+    float nLen = length(n);
+    n = (nLen > 0.0001) ? (n / nLen) : float2(0.0, -1.0);
+
+    float disp = curve * refractionStrength;
+    float2 refractedCoord = coord - n * disp;
+
+    float caShift = dispersion * pow(edgeT, 1.85);
+    half4 baseSample = samplePremulClamped(refractedCoord, maxCoord);
+    half4 col;
+    if (caShift > 0.05) {
+        half4 rSample = samplePremulClamped(refractedCoord - n * caShift, maxCoord);
+        half4 bSample = samplePremulClamped(refractedCoord + n * caShift, maxCoord);
+        half alpha = clamp((rSample.a + baseSample.a * 2.0 + bSample.a) * 0.25, 0.0, 1.0);
+        half3 rgb = half3(rSample.r, baseSample.g, bSample.b);
+        col = half4(min(rgb, half3(alpha)), alpha);
+    } else {
+        col = baseSample;
+    }
+
+    float rimBand = 1.0 - smoothstep(0.0, 2.6, depth);
+    float topCatch = pow(max(0.0, -n.y), 1.45);
+    float bottomCatch = pow(max(0.0, n.y), 1.75) * 0.55;
+    float rimGlow = rimBand * (topCatch + bottomCatch) * rimIntensity;
+    half rimAdd = half(rimGlow * (isDark > 0.5 ? 0.28 : 0.48)) * col.a;
+    half3 finalRgb = clamp(col.rgb + half3(rimAdd), half3(0.0), half3(col.a));
+    return half4(finalRgb, col.a);
 }"""

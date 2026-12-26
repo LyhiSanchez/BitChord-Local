@@ -123,6 +123,8 @@ import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.accentForegroundBrush
+import com.music.bitchord.ui.theme.LocalAccentBrushSpec
 import kotlin.math.roundToInt
 
 /** Hoisted so the default is one stable lambda rather than a new one per call. */
@@ -432,6 +434,9 @@ private fun SharedTransitionScope.InlineBar(
     val standaloneTab = scope.standaloneTab
     val hasInlineTab = inlineTab != null
 
+    val isStandaloneActive = standaloneTab != null && selectedTabKey == standaloneTab.key
+    val isInlineActive = hasInlineTab && !isStandaloneActive
+
     // With an accessory the row spans the full width ([tab][accessory][standalone],
     // iOS 26 Apple Music style); without one, the cluster is packed and centered.
     Row(
@@ -446,6 +451,7 @@ private fun SharedTransitionScope.InlineBar(
         if (hasInlineTab) {
             InlineTab(
                 inlineTab = inlineTab,
+                active = isInlineActive,
                 onInlineTabClick = onInlineTabClick,
                 shapes = shapes,
                 sizes = sizes,
@@ -454,6 +460,8 @@ private fun SharedTransitionScope.InlineBar(
                 animatedVisibilityScope = animatedVisibilityScope,
                 tabBarContentModifier = tabBarContentModifier,
                 modifier = Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(1f)
             )
         }
 
@@ -474,6 +482,7 @@ private fun SharedTransitionScope.InlineBar(
         if (standaloneTab != null) {
             InlineStandaloneTab(
                 standaloneTab = standaloneTab,
+                active = isStandaloneActive,
                 shapes = shapes,
                 colors = colors,
                 elevations = elevations,
@@ -490,6 +499,7 @@ private fun SharedTransitionScope.InlineBar(
 @Composable
 private fun SharedTransitionScope.InlineTab(
     inlineTab: FloatingTabBarTab,
+    active: Boolean,
     onInlineTabClick: () -> Unit,
     shapes: FloatingTabBarShapes,
     sizes: FloatingTabBarSizes,
@@ -499,69 +509,13 @@ private fun SharedTransitionScope.InlineTab(
     modifier: Modifier,
     tabBarContentModifier: @Composable () -> Modifier
 ) {
+    val accentSpec = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+    val resolvedTint = if (active) colors.selectedContentColor else colors.unselectedContentColor
     Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .sharedElement(
                 sharedContentState = rememberSharedContentState("tabGroup"),
-                animatedVisibilityScope = animatedVisibilityScope,
-                zIndexInOverlay = 1f
-            )
-            .shadow(
-                shape = shapes.tabBarShape,
-                elevation = elevations.inlineElevation
-            )
-            .background(
-                color = colors.backgroundColor,
-                shape = shapes.tabBarShape
-            )
-            .clip(shapes.tabBarShape)
-            .then(tabBarContentModifier())
-            .clickable(
-                onClick = {
-                    onInlineTabClick()
-                    inlineTab.onClick()
-                },
-                indication = inlineTab.indication?.invoke(),
-                interactionSource = remember { MutableInteractionSource() }
-            )
-            .padding(sizes.tabInlineContentPadding)
-    ) {
-        Tab(
-            icon = {
-                Box(
-                    Modifier.sharedElement(
-                        sharedContentState = rememberSharedContentState("tab#${inlineTab.key}-icon"),
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        zIndexInOverlay = 1f
-                    )
-                ) {
-                    inlineTab.icon()
-                }
-            },
-            title = { inlineTab.title() },
-            isInline = true
-        )
-    }
-}
-
-@Composable
-private fun SharedTransitionScope.InlineStandaloneTab(
-    standaloneTab: FloatingTabBarTab,
-    shapes: FloatingTabBarShapes,
-    colors: FloatingTabBarColors,
-    elevations: FloatingTabBarElevations,
-    animatedVisibilityScope: AnimatedVisibilityScope,
-    modifier: Modifier,
-    tabBarContentModifier: @Composable () -> Modifier
-) {
-    Tab(
-        icon = standaloneTab.icon,
-        title = standaloneTab.title,
-        isInline = true,
-        isStandalone = true,
-        modifier = modifier
-            .sharedElement(
-                sharedContentState = rememberSharedContentState("standaloneTab"),
                 animatedVisibilityScope = animatedVisibilityScope,
                 zIndexInOverlay = 1f
             )
@@ -575,12 +529,96 @@ private fun SharedTransitionScope.InlineStandaloneTab(
             )
             .clip(shapes.standaloneTabShape)
             .then(tabBarContentModifier())
+            .then(
+                if (active) Modifier.background(colors.indicatorColor, shapes.standaloneTabShape)
+                else Modifier
+            )
             .clickable(
-                onClick = standaloneTab.onClick,
-                indication = standaloneTab.indication?.invoke(),
+                onClick = {
+                    onInlineTabClick()
+                    inlineTab.onClick()
+                },
+                indication = null,
                 interactionSource = remember { MutableInteractionSource() }
             )
-    )
+            .padding(sizes.tabInlineContentPadding)
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides if (resolvedTint != Color.Unspecified) resolvedTint else androidx.compose.material3.LocalContentColor.current,
+        ) {
+            Tab(
+                icon = {
+                    Box(
+                        Modifier
+                            .sharedElement(
+                                sharedContentState = rememberSharedContentState("tab#${inlineTab.key}-icon"),
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                zIndexInOverlay = 1f
+                            )
+                            .accentForegroundBrush(accentSpec, enabled = active)
+                    ) {
+                        inlineTab.icon()
+                    }
+                },
+                title = { inlineTab.title() },
+                isInline = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun SharedTransitionScope.InlineStandaloneTab(
+    standaloneTab: FloatingTabBarTab,
+    active: Boolean,
+    shapes: FloatingTabBarShapes,
+    colors: FloatingTabBarColors,
+    elevations: FloatingTabBarElevations,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    modifier: Modifier,
+    tabBarContentModifier: @Composable () -> Modifier
+) {
+    val accentSpec = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+    val resolvedTint = if (active) colors.selectedContentColor else colors.unselectedContentColor
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides if (resolvedTint != Color.Unspecified) resolvedTint else androidx.compose.material3.LocalContentColor.current,
+    ) {
+        Tab(
+            icon = {
+                Box(Modifier.accentForegroundBrush(accentSpec, enabled = active)) {
+                    standaloneTab.icon()
+                }
+            },
+            title = standaloneTab.title,
+            isInline = true,
+            isStandalone = true,
+            modifier = modifier
+                .sharedElement(
+                    sharedContentState = rememberSharedContentState("standaloneTab"),
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    zIndexInOverlay = 1f
+                )
+                .shadow(
+                    shape = shapes.standaloneTabShape,
+                    elevation = elevations.inlineElevation
+                )
+                .background(
+                    color = colors.backgroundColor,
+                    shape = shapes.standaloneTabShape
+                )
+                .clip(shapes.standaloneTabShape)
+                .then(tabBarContentModifier())
+                .then(
+                    if (active) Modifier.background(colors.indicatorColor, shapes.standaloneTabShape)
+                    else Modifier
+                )
+                .clickable(
+                    onClick = standaloneTab.onClick,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                )
+        )
+    }
 }
 
 @Composable
@@ -814,13 +852,25 @@ private fun SharedTransitionScope.ExpandedTabs(
     val padBottomPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
     val rowHeightPx = rowSize.height.toFloat()
     val restSize = Size(tabWidthPx, rowHeightPx)
-    val liftedHeightPx = rowHeightPx + padTopPx + padBottomPx +
-        with(density) { PILL_GROW_HEIGHT.toPx() }
+    // Lift and expand smoothly to ~1.12x scale on press/drag (subtle horizontal stretch/squish applied by motion).
+    val liftedHeightPx = if (rowHeightPx > 0f) {
+        maxOf(
+            rowHeightPx * 1.12f,
+            rowHeightPx + padTopPx + padBottomPx + with(density) { (PILL_GROW_HEIGHT * 0.65f).toPx() },
+        )
+    } else {
+        rowHeightPx
+    }
     val liftedSize = if (rowHeightPx > 0f) {
-        Size(liftedHeightPx * tabWidthPx / rowHeightPx, liftedHeightPx)
+        Size(tabWidthPx * 1.12f, liftedHeightPx)
     } else {
         restSize
     }
+    // Single synchronized visibility gate for the clipped Accent overlay & optical glass pill
+    // so scroll-down collapse / scroll-up expand never duplicates or ghosts the Home icon.
+    val isExpandedSettled =
+        animatedVisibilityScope.transition.currentState == EnterExitState.Visible &&
+            animatedVisibilityScope.transition.targetState == EnterExitState.Visible
     // Where the pill's centre is in the row, for a position in tab steps.
     val pillCenterInRow: (Float) -> Offset = { position ->
         val x = position * tabStepPx + tabWidthPx / 2f
@@ -868,7 +918,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                     .padding(contentPadding)
                     .animateContentSize()
             ) {
-                if (showPill && (!glassPill || pill.isFlat)) {
+                if (showPill && !glassPill && isExpandedSettled) {
                     FlatSelectionPill(
                         color = colors.indicatorColor,
                         modifier = Modifier
@@ -880,8 +930,37 @@ private fun SharedTransitionScope.ExpandedTabs(
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
+                val accentSpec = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+                val baseInk = if (colors.unselectedContentColor != Color.Unspecified) {
+                    colors.unselectedContentColor
+                } else {
+                    androidx.compose.material3.LocalContentColor.current
+                }
+                val accentInk = if (colors.selectedContentColor != Color.Unspecified) {
+                    colors.selectedContentColor
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+                val livePillRect = {
+                    pillRectFor(
+                        center = pillCenterInRow(pill.position),
+                        size = pill.liveSize(restSize, liftedSize),
+                    )
+                }
+
+                val effectivePillRect: androidx.compose.ui.graphics.drawscope.DrawScope.() -> androidx.compose.ui.geometry.Rect = {
+                    if (tabWidthPx > 0f) {
+                        livePillRect()
+                    } else if (tabCount > 0 && size.width > 0f && selectedTabIndex >= 0) {
+                        val w = size.width / tabCount
+                        val left = if (isRtl) size.width - (selectedTabIndex + 1) * w else selectedTabIndex * w
+                        androidx.compose.ui.geometry.Rect(left, 0f, left + w, size.height)
+                    } else {
+                        androidx.compose.ui.geometry.Rect.Zero
+                    }
+                }
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onSizeChanged { rowSize = it }
@@ -891,16 +970,12 @@ private fun SharedTransitionScope.ExpandedTabs(
                             var dragStartIndex = currentSelectedTabIndex
                             var direction = 1f
                             var step = 0f
-                            // Decided per drag, not once for the coroutine: on the
-                            // standalone tab there is no pill in this row to pick up,
-                            // but that is no reason to stop listening for good.
                             var holding = false
                             detectHorizontalDragGestures(
                                 onDragStart = {
                                     step = currentTabStepPx
                                     holding = currentSelectedTabIndex >= 0 && step > 0f
                                     if (!holding) return@detectHorizontalDragGestures
-                                    // In tab order, whichever way the row runs.
                                     direction = if (currentIsRtl) -1f else 1f
                                     totalDrag = 0f
                                     dragStartIndex = currentSelectedTabIndex
@@ -937,66 +1012,126 @@ private fun SharedTransitionScope.ExpandedTabs(
                             )
                         }
                 ) {
-                    tabs.forEach { tab ->
-                        val isSelected = tab.key == selectedTabKey
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.08f else 1f,
-                            animationSpec = selectionSpec,
-                            label = "glassTabScale"
-                        )
-                        Tab(
-                            icon = {
-                                Box(
-                                    modifier = (if (tab.key == inlineTab?.key) {
-                                        Modifier.sharedElement(
-                                            sharedContentState = rememberSharedContentState("tab#${tab.key}-icon"),
-                                            animatedVisibilityScope = animatedVisibilityScope,
-                                            zIndexInOverlay = 1f
-                                        )
-                                    } else {
-                                        Modifier.animateEnterExitTab(
-                                            sharedTransitionScope = this@ExpandedTabs,
-                                            animatedVisibilityScope = animatedVisibilityScope
-                                        )
-                                    }).graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                                ) {
-                                    tab.icon()
-                                }
-                            },
-                            title = {
-                                Box(
-                                    Modifier.animateEnterExitTab(
-                                        sharedTransitionScope = this@ExpandedTabs,
-                                        animatedVisibilityScope = animatedVisibilityScope
-                                    )
-                                ) {
-                                    tab.title()
-                                }
-                            },
-                            isInline = false,
-                            // An equal share of the pill each, the way the plain nav bar
-                            // divides its own width, rather than each tab being as wide as
-                            // its label happens to be.
+                    // Pass 1 (Monochrome Base): inverse-clipped with ClipOp.Difference against
+                    // effectivePillRect so ZERO monochrome pixels ever bleed underneath Accent icons/labels.
+                    // indication = null eliminates any Material dark ripple trail on tap.
+                    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides baseInk) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
                             modifier = Modifier
-                                .weight(1f)
-                                .skipToLookaheadSize()
-                                .clip(shapes.tabShape)
-                                .clickable(
-                                    onClick = tab.onClick,
-                                    indication = tab.indication?.invoke(),
-                                    interactionSource = remember { MutableInteractionSource() }
+                                .fillMaxWidth()
+                                .clipAndFeatherToPill(
+                                    pillRect = effectivePillRect,
+                                    clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+                                ),
+                        ) {
+                            tabs.forEach { tab ->
+                                val isSelected = tab.key == selectedTabKey
+                                val iconScale by animateFloatAsState(
+                                    targetValue = if (isSelected) 1.08f else 1f,
+                                    animationSpec = selectionSpec,
+                                    label = "glassTabScale"
                                 )
-                                .padding(sizes.tabExpandedContentPadding)
-                        )
+                                Tab(
+                                    icon = {
+                                        Box(
+                                            modifier = (if (tab.key == inlineTab?.key) {
+                                                Modifier.sharedElement(
+                                                    sharedContentState = rememberSharedContentState("tab#${tab.key}-icon"),
+                                                    animatedVisibilityScope = animatedVisibilityScope,
+                                                    zIndexInOverlay = 1f
+                                                )
+                                            } else {
+                                                Modifier.animateEnterExitTab(
+                                                    sharedTransitionScope = this@ExpandedTabs,
+                                                    animatedVisibilityScope = animatedVisibilityScope
+                                                )
+                                            }).graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                        ) {
+                                            tab.icon()
+                                        }
+                                    },
+                                    title = {
+                                        Box(
+                                            Modifier.animateEnterExitTab(
+                                                sharedTransitionScope = this@ExpandedTabs,
+                                                animatedVisibilityScope = animatedVisibilityScope
+                                            )
+                                        ) {
+                                            tab.title()
+                                        }
+                                    },
+                                    isInline = false,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .skipToLookaheadSize()
+                                        .clip(shapes.tabShape)
+                                        .clickable(
+                                            onClick = tab.onClick,
+                                            indication = null,
+                                            interactionSource = remember { MutableInteractionSource() }
+                                        )
+                                        .padding(sizes.tabExpandedContentPadding)
+                                )
+                            }
+                        }
+                    }
+
+                    // Pass 2 (Accent Overlay): mutually exclusive ClipOp.Intersect against the
+                    // exact same effectivePillRect with identical metrics & enter/exit transition.
+                    if (selectedTabIndex >= 0) {
+                        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides accentInk) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .animateEnterExitTab(
+                                        sharedTransitionScope = this@ExpandedTabs,
+                                        animatedVisibilityScope = animatedVisibilityScope,
+                                    )
+                                    .clipAndFeatherToPill(
+                                        pillRect = effectivePillRect,
+                                        clipOp = androidx.compose.ui.graphics.ClipOp.Intersect,
+                                    )
+                                    .accentForegroundBrush(accentSpec, enabled = true),
+                            ) {
+                                tabs.forEach { tab ->
+                                    val isSelected = tab.key == selectedTabKey
+                                    val iconScale by animateFloatAsState(
+                                        targetValue = if (isSelected) 1.08f else 1f,
+                                        animationSpec = selectionSpec,
+                                        label = "glassTabAccentScale"
+                                    )
+                                    Tab(
+                                        icon = {
+                                            Box(
+                                                modifier = Modifier.graphicsLayer {
+                                                    scaleX = iconScale
+                                                    scaleY = iconScale
+                                                }
+                                            ) {
+                                                tab.icon()
+                                            }
+                                        },
+                                        title = { tab.title() },
+                                        isInline = false,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .skipToLookaheadSize()
+                                            .padding(sizes.tabExpandedContentPadding)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
-        if (glassPill && showPill && !pill.isFlat) {
+        if (glassPill && showPill && isExpandedSettled) {
             GlassSelectionPill(
                 motion = pill,
                 fillColor = colors.indicatorColor,
@@ -1237,6 +1372,8 @@ data class FloatingTabBarColors(
     val backgroundColor: Color,
     val accessoryBackgroundColor: Color,
     val indicatorColor: Color,
+    val selectedContentColor: Color = Color.Unspecified,
+    val unselectedContentColor: Color = Color.Unspecified,
 )
 
 /**
@@ -1283,16 +1420,22 @@ object FloatingTabBarDefaults {
      * @param backgroundColor the color used for the tab bar background
      * @param accessoryBackgroundColor the color used for the accessory background
      * @param indicatorColor the color used behind the selected tab in expanded state
+     * @param selectedContentColor the color used for the active/pill-overlapped icon & label pass
+     * @param unselectedContentColor the color used for the neutral base icon & label pass
      */
     @Composable
     fun colors(
         backgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
         accessoryBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
         indicatorColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        selectedContentColor: Color = Color.Unspecified,
+        unselectedContentColor: Color = Color.Unspecified,
     ): FloatingTabBarColors = FloatingTabBarColors(
         backgroundColor = backgroundColor,
         accessoryBackgroundColor = accessoryBackgroundColor,
         indicatorColor = indicatorColor,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
     )
 
     /**

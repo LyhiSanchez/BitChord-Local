@@ -188,6 +188,8 @@ fun HomeScreen(
      * feed, which is YouTube's category page rather than the listener's Home.
      */
     homeLayout: HomeLayout = HomeLayout.Default,
+    /** One-tap shuffle across the local library from the Home screen. */
+    onShuffleAll: (() -> Unit)? = null,
 ) {
     // YouTube's Listen again drawn as Speed dial, a grid at the head of Home
     // (see [SpeedDialShelf]); off leaves the shelf as the feed's other rows are.
@@ -241,9 +243,15 @@ fun HomeScreen(
                     )
                 }
             }
-            if (onChipSelect != null && chips.isNotEmpty()) {
+            val showChips = onChipSelect != null && chips.isNotEmpty()
+            if (showChips || onShuffleAll != null) {
                 item(key = "home-chips") {
-                    HomeChipRow(chips, selectedChip, onChipSelect)
+                    HomeChipRow(
+                        chips = if (showChips) chips else emptyList(),
+                        selected = selectedChip,
+                        onSelect = onChipSelect ?: {},
+                        onShuffleAll = onShuffleAll,
+                    )
                 }
             }
             // Speed dial leads Home once the feed lands (see
@@ -346,6 +354,7 @@ private fun HomeChipRow(
     chips: List<HomeChip>,
     selected: HomeChip?,
     onSelect: (HomeChip?) -> Unit,
+    onShuffleAll: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     LazyRow(
@@ -353,15 +362,36 @@ private fun HomeChipRow(
         contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
     ) {
+        if (onShuffleAll != null) {
+            item(key = "home-shuffle-all") {
+                HomeShuffleChip(
+                    label = stringResource(Res.string.queue_shuffle),
+                    onClick = {
+                        if (HapticsSettings.enabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onShuffleAll()
+                    },
+                )
+            }
+        }
         items(chips) { chip ->
+            val isAllChip = chip.params == "local:chip:all"
+            val isSelected = if (isAllChip) selected == null else chip == selected
             HomeChipItem(
                 title = chip.title,
-                selected = chip == selected,
+                selected = isSelected,
                 onClick = {
                     if (HapticsSettings.enabled) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    onSelect(if (chip == selected) null else chip)
+                    onSelect(
+                        when {
+                            isAllChip -> null
+                            chip == selected -> null
+                            else -> chip
+                        },
+                    )
                 },
             )
         }
@@ -369,10 +399,44 @@ private fun HomeChipRow(
 }
 
 @Composable
+private fun HomeShuffleChip(label: String, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    Row(
+        modifier = Modifier
+            .clip(ChipShape)
+            .background(primary)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = BitChordIcons.Shuffle,
+            contentDescription = label,
+            tint = onPrimary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = onPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val fill by animateColorAsState(if (selected) ink else ink.copy(alpha = CHIP_FILL_ALPHA), label = "chipFill")
-    val label by animateColorAsState(if (selected) MaterialTheme.colorScheme.surface else ink, label = "chipLabel")
+    val fill by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else ink.copy(alpha = CHIP_FILL_ALPHA),
+        label = "chipFill",
+    )
+    val label by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onPrimary else ink,
+        label = "chipLabel",
+    )
     Box(
         modifier = Modifier
             .clip(ChipShape)

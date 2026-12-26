@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.data.model.CARD_ART_PX
@@ -150,10 +151,12 @@ private fun SetupLine(text: String, start: Long = 120) {
 private fun ColumnScope.Opener(year: ReplayYear, accent: Color, confetti: List<Color>) {
     val clock = LocalSlideClock.current
     val reveal = YearSlide.OPENER.revealAtMs
+    val brandLabel by com.music.bitchord.data.settings.AppSettings.replayBrandLabel.collectAsStateWithLifecycle()
+    val openerEnd = stringResource(R.string.replay_year_opener_end)
+        .replace("BitChord", brandLabel, ignoreCase = true)
     // The title first, set and timed like every other card's opening line.
     SetupLine(
-        stringResource(R.string.replay_year_opener_start) + " " + year.year + " " +
-            stringResource(R.string.replay_year_opener_end),
+        stringResource(R.string.replay_year_opener_start) + " " + year.year + " " + openerEnd,
     )
     Spacer(Modifier.height(12.dp))
     // The year, slammed down a digit at a time onto a wall of the year's

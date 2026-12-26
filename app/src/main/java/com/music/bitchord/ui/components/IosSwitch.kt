@@ -80,12 +80,14 @@ fun IosSwitch(
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
         label = "iosSwitchStretch",
     )
+    val accent = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+    val offTrack = Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
+    val onTrackSolid = when {
+        accent.isMonochrome -> if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+        else -> accent.solidColor
+    }
     val track by animateColorAsState(
-        targetValue = when {
-            checked && dark -> Color(0xFF30D158)
-            checked -> Color(0xFF34C759)
-            else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
-        },
+        targetValue = if (checked) onTrackSolid else offTrack,
         label = "iosSwitchTrack",
     )
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -117,7 +119,13 @@ fun IosSwitch(
             )
             .size(TrackWidth, TrackHeight)
             .clip(CircleShape)
-            .background(track),
+            .then(
+                if (checked && accent.isRainbow) {
+                    Modifier.background(accent.horizontalBrush())
+                } else {
+                    Modifier.background(track)
+                },
+            ),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(

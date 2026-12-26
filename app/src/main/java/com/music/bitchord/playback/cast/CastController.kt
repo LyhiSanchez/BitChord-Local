@@ -111,24 +111,8 @@ object CastController {
      * the Cast row never appears.
      */
     fun ensureStarted(context: Context) {
-        if (started) return
+        // Offline local-music build: Cast SDK requires network permissions and is disabled.
         started = true
-        val app = context.applicationContext
-        if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(app) != ConnectionResult.SUCCESS) {
-            Log.i(TAG, "Play Services unavailable; casting disabled")
-            return
-        }
-        try {
-            // The task form, so the framework's start-up work is not on the
-            // main thread of whichever screen happened to ask first.
-            CastContext.getSharedInstance(app, Executors.newSingleThreadExecutor())
-                .addOnSuccessListener { ctx -> onReady(app, ctx) }
-                .addOnFailureListener {
-                    Log.w(TAG, "Cast framework unavailable", it)
-                }
-        } catch (e: Exception) {
-            Log.w(TAG, "Cast framework unavailable", e)
-        }
     }
 
     private fun onReady(app: Context, ctx: CastContext) {

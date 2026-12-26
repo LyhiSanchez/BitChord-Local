@@ -102,30 +102,28 @@ data class IosMenuColors(
 
 private val DarkMenu = IosMenuColors(
     dark = true,
-    fill = Color(0xFF1C1C1E),
-    rim = Color.White.copy(alpha = 0.10f),
-    // Below full strength for [additiveChrome], which both panels draw their
-    // rows through here: solid white would stay solid white under it.
-    label = Color.White.copy(alpha = 0.75f),
-    secondaryLabel = Color.White.copy(alpha = 0.60f),
-    separator = Color.White.copy(alpha = 0.10f),
-    pressed = Color.White.copy(alpha = 0.10f),
+    fill = Color(0xFF1A1A1E),
+    rim = Color.White.copy(alpha = 0.24f),
+    label = Color.White.copy(alpha = 0.90f),
+    secondaryLabel = Color.White.copy(alpha = 0.68f),
+    separator = Color.White.copy(alpha = 0.14f),
+    pressed = Color.White.copy(alpha = 0.14f),
 )
 
 /** [DarkMenu] with "Disable blend effects" on: the rows laid over the frost at full strength again. */
 private val PlainDarkMenu = DarkMenu.copy(
     label = Color.White,
-    secondaryLabel = Color.White.copy(alpha = 0.70f),
+    secondaryLabel = Color.White.copy(alpha = 0.76f),
 )
 
 private val LightMenu = IosMenuColors(
     dark = false,
-    fill = Color(0xFFF6F6F7),
-    rim = Color.Black.copy(alpha = 0.06f),
-    label = Color(0xFF1A1A1A),
-    secondaryLabel = Color(0xFF1A1A1A).copy(alpha = 0.55f),
-    separator = Color.Black.copy(alpha = 0.09f),
-    pressed = Color.Black.copy(alpha = 0.07f),
+    fill = Color(0xFFF6F6FA),
+    rim = Color.White.copy(alpha = 0.76f),
+    label = Color(0xFF121216),
+    secondaryLabel = Color(0xFF121216).copy(alpha = 0.62f),
+    separator = Color.Black.copy(alpha = 0.10f),
+    pressed = Color.Black.copy(alpha = 0.08f),
 )
 
 /** The panel colours for the theme in force. */
@@ -149,22 +147,13 @@ private val IosMenuShadowShape: Shape = RoundedCornerShape(30.dp)
 val IosMenuWidth = 256.dp
 
 /**
- * Shadow, slab and rim — the menu's material, without its contents.
- *
- * [translucent] lets what is behind show through the slab, as iOS menus do.
- * Something behind has to be blurred for that to read as frost rather than as
- * a page seen through tinted glass, so it is only translucent when it can blur
- * what is under it, under the slab only and for as long as the panel is up:
- * [backdrop] — the player recorded live, blurred with the page's hue drawn up —
- * or else [hazeState], the page's own haze, which every page is a source of.
- *
- * "Reduce dynamic blur" turns the frost off and the slab opaque: an unblurred
- * page seen through it is exactly what the frost was there to prevent.
+ * Shadow, translucent Liquid Glass frost, subtle internal sheen, and thin specular rim —
+ * the menu's material, without its contents.
  */
 @Composable
 fun Modifier.iosMenuPanel(
     colors: IosMenuColors = iosMenuColors(),
-    translucent: Boolean = false,
+    translucent: Boolean = true,
     backdrop: Backdrop? = null,
     hazeState: HazeState? = null,
     /** Paints the slab in this instead, as the held-item menu does to match its item's plate. */
@@ -175,13 +164,17 @@ fun Modifier.iosMenuPanel(
 ): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
+    val appBackdrop = LocalAppBackdrop.current
+    val effectiveBackdrop = backdrop ?: appBackdrop
     val blurs = translucent && !reduceDynamicBlur
-    val backdropFrost = blurs && backdrop != null && isGlassSupported()
-    val hazeFrost = blurs && !backdropFrost && hazeState != null
+    val backdropFrost = blurs && isGlassSupported() && hazeState == null
+    val hazeFrost = blurs && hazeState != null
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
-        // Thinner on a dark panel while its rows are blended, which takes them
-        // further into the colour behind; plain rows want the denser slab back.
-        colors.fill.copy(alpha = if (!colors.dark) 0.72f else if (plain) 0.80f else 0.60f)
+        // Noticeably more translucent Liquid Glass fill so artwork/screen behind clearly shows through
+        // while keeping crisp text & icon legibility in both Light and Dark modes.
+        colors.fill.copy(alpha = if (!colors.dark) 0.36f else if (plain) 0.40f else 0.30f)
+    } else if (translucent) {
+        colors.fill.copy(alpha = if (!colors.dark) 0.80f else 0.76f)
     } else {
         colors.fill
     }
@@ -190,21 +183,40 @@ fun Modifier.iosMenuPanel(
         val style = remember(colors, fill) { menuFrost(colors.fill, alpha = fill.alpha) }
         shadowed.clip(IosMenuShape).optimizedHazeEffect(state = hazeState, style = style)
     } else if (backdropFrost) {
-        shadowed.menuBackdropFrost(backdrop, IosMenuShape, fill)
+        shadowed.menuBackdropFrost(effectiveBackdrop, IosMenuShape, fill)
     } else {
         shadowed.clip(IosMenuShape).background(fill)
     }
+    val internalSheen = remember(colors.dark) {
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (colors.dark) 0.14f else 0.40f),
+            0.35f to Color.White.copy(alpha = if (colors.dark) 0.03f else 0.08f),
+            1f to Color.White.copy(alpha = if (colors.dark) 0.06f else 0.16f),
+        )
+    }
+    val specularRim = remember(colors.dark, rimOverride) {
+        if (rimOverride != null) {
+            androidx.compose.ui.graphics.SolidColor(rimOverride)
+        } else {
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (colors.dark) 0.34f else 0.86f),
+                0.45f to (if (colors.dark) Color.White else Color.Black).copy(alpha = if (colors.dark) 0.10f else 0.08f),
+                1f to Color.White.copy(alpha = if (colors.dark) 0.20f else 0.56f),
+            )
+        }
+    }
     return surface
         .clip(IosMenuShape)
-        .border(0.5.dp, rimOverride ?: colors.rim, IosMenuShape)
+        .background(internalSheen)
+        .border(0.85.dp, specularRim, IosMenuShape)
 }
 
 /** The shadow the menu panel casts. */
 fun Modifier.iosMenuShadow(shape: Shape = IosMenuShape): Modifier = shadow(
     elevation = 24.dp,
     shape = shape,
-    ambientColor = Color.Black.copy(alpha = 0.30f),
-    spotColor = Color.Black.copy(alpha = 0.30f),
+    ambientColor = Color.Black.copy(alpha = 0.28f),
+    spotColor = Color.Black.copy(alpha = 0.28f),
 )
 
 /**
@@ -216,9 +228,8 @@ fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): M
     backdrop = backdrop,
     shape = { shape },
     effects = {
-        // iOS menus carry the page's hue through more strongly than the page
-        // has it.
-        colorControls(saturation = 1.8f)
+        // Carry the artwork/page hue through richly under the translucent glass.
+        colorControls(saturation = 1.85f)
         blur(MENU_BLUR.toPx() * MENU_BACKDROP_SCALE)
     },
     highlight = null,
@@ -229,7 +240,7 @@ fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): M
     backdropScale = MENU_BACKDROP_SCALE,
 )
 
-private val MENU_BLUR = 24.dp
+private val MENU_BLUR = 30.dp
 private const val MENU_BACKDROP_SCALE = 0.25f
 
 /** The longest a menu waits for its frost's still before growing without it. */

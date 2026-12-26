@@ -177,7 +177,33 @@ object Http {
         },
     )
 
+    /**
+     * When true (offline local-music build), every request through [client] or
+     * [transportClient] fails immediately with [java.io.IOException] before DNS
+     * or socket creation so missing INTERNET permission can never crash OkHttp
+     * dispatcher threads with an uncaught SecurityException.
+     */
+    @Volatile
+    var offlineOnly: Boolean = false
+
+    private val offlineInterceptor = okhttp3.Interceptor { chain ->
+        if (offlineOnly) {
+            throw java.io.IOException(
+                "Offline local-music mode: network request blocked (${chain.request().url.host})",
+            )
+        }
+        chain.proceed(chain.request())
+    }
+
+    private val guardedDns = okhttp3.Dns { hostname ->
+        if (offlineOnly) {
+            throw java.net.UnknownHostException("Offline local-music mode: DNS blocked ($hostname)")
+        }
+        YouTubeAddressFamily.dns.lookup(hostname)
+    }
+
     private val baseClient: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(offlineInterceptor)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
@@ -185,7 +211,7 @@ object Http {
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
         // YouTube on IPv4 only, on networks where the families split its link
         // from its media; everything else resolves as the system does.
-        .dns(YouTubeAddressFamily.dns)
+        .dns(guardedDns)
         .addInterceptor(YouTubeAddressFamily.connectGuard)
         // The selector is asked once per connection, so a proxy change takes
         // effect for new connections without rebuilding every client that was

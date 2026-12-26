@@ -40,6 +40,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
+import com.music.bitchord.ui.theme.luminousGlassCardBorder
 import java.util.Locale
 
 /**
@@ -105,6 +106,10 @@ fun ReplayCreditCard(
             .aspectRatio(CARD_RATIO)
             .shadow(16.dp, CardShape, clip = false)
             .clip(CardShape)
+            .luminousGlassCardBorder(
+                shape = CardShape,
+                darkTheme = true,
+            )
             .clickable(onClick = onClick),
     ) {
         MeshGradientBackground(

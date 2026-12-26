@@ -146,6 +146,90 @@ enum class ThemeMode(val label: String) {
  */
 enum class AppFont { DEFAULT, LEGACY }
 
+const val DEFAULT_CUSTOM_ACCENT_HEX = "#FA2D48"
+
+/**
+ * Curated accent color presets for BitChord Local, plus [CUSTOM] hex support.
+ * Each preset provides tuned dark-mode and light-mode ARGB tones so active
+ * states remain vibrant and legible on both dark and light surfaces.
+ */
+enum class AccentColorPreset(
+    val darkArgb: Long,
+    val lightArgb: Long,
+) {
+    CORAL(0xFFFA2D48L, 0xFFD91E36L),
+    VIOLET(0xFFA78BFAL, 0xFF7C3AEDL),
+    SKY_BLUE(0xFF38BDF8L, 0xFF0284C7L),
+    MINT(0xFF34D399L, 0xFF059669L),
+    AMBER(0xFFFBBF24L, 0xFFD97706L),
+    PASTEL_RAINBOW(0xFFA87BFFL, 0xFF8A56F5L),
+    MONOCHROME(0xFFFFFFFFL, 0xFF000000L),
+    CUSTOM(0xFFFA2D48L, 0xFFD91E36L),
+}
+
+/** Parses `#RRGGBB` or `RRGGBB` (case-insensitive) into an opaque `0xFFRRGGBB` ARGB Long. */
+fun parseAccentHex(input: String): Long? {
+    val clean = input.trim().removePrefix("#")
+    if (clean.length != 6 || !clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+        return null
+    }
+    return 0xFF000000L or clean.toLong(16)
+}
+
+/** Formats an opaque ARGB Long as `#RRGGBB`. */
+fun formatAccentHex(argb: Long): String =
+    "#%06X".format(java.util.Locale.ROOT, argb and 0xFFFFFFL)
+
+/** Resolves the effective ARGB color for [preset], [customHex], and theme brightness. */
+fun resolveAccentArgb(
+    preset: AccentColorPreset,
+    customHex: String = DEFAULT_CUSTOM_ACCENT_HEX,
+    darkTheme: Boolean = true,
+): Long = when (preset) {
+    AccentColorPreset.MONOCHROME -> if (darkTheme) 0xFFFFFFFFL else 0xFF000000L
+    AccentColorPreset.PASTEL_RAINBOW -> if (darkTheme) preset.darkArgb else preset.lightArgb
+    AccentColorPreset.CUSTOM -> parseAccentHex(customHex)
+        ?: if (darkTheme) AccentColorPreset.CORAL.darkArgb else AccentColorPreset.CORAL.lightArgb
+    else -> if (darkTheme) preset.darkArgb else preset.lightArgb
+}
+
+/**
+ * Returns true when [argb] is bright enough that black foreground text/icons
+ * provide stronger contrast than white (WCAG relative luminance threshold).
+ */
+fun isLightAccentColor(argb: Long): Boolean {
+    val r = ((argb shr 16) and 0xFF) / 255.0
+    val g = ((argb shr 8) and 0xFF) / 255.0
+    val b = (argb and 0xFF) / 255.0
+    val luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return luminance > 0.56
+}
+
+const val DEFAULT_REPLAY_BRAND_LABEL = "BitChord"
+
+/** Returns the configured Replay brand label, falling back to `"BitChord"` when blank. */
+fun effectiveReplayBrandLabel(raw: String?): String =
+    raw?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_REPLAY_BRAND_LABEL
+
+/** Normalizes a local username handle (strips leading `@`, spaces, and keeps a clean handle). */
+fun normalizeProfileUsername(raw: String): String {
+    val clean = raw.trim().removePrefix("@").replace(Regex("\\s+"), "")
+    return clean.take(24)
+}
+
+/** Formats a short stable local ID such as `BCL-4F8A2C`. */
+fun generateLocalProfileId(): String {
+    val chars = "0123456789ABCDEF"
+    val code = buildString {
+        repeat(6) { append(chars[(kotlin.random.Random.nextInt(chars.length))]) }
+    }
+    return "BCL-$code"
+}
+
+/** Formats the join date as `MMM yyyy` (e.g., `Dec 2026`). */
+fun formatProfileJoinDate(timestampMs: Long = System.currentTimeMillis()): String =
+    java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(timestampMs))
+
 /**
  * Which of the equaliser's two tabs is driving the sound.
  *
@@ -497,6 +581,14 @@ object AppSettings {
     val karaokeStatus = MutableStateFlow(com.music.bitchord.ui.player.KaraokeStatus.Off)
     val themeMode = MutableStateFlow(ThemeMode.DARK)
     val appFont = MutableStateFlow(AppFont.DEFAULT)
+    val accentColor = MutableStateFlow(AccentColorPreset.CORAL)
+    val customAccentHex = MutableStateFlow(DEFAULT_CUSTOM_ACCENT_HEX)
+    val profileDisplayName = MutableStateFlow("")
+    val profileUsername = MutableStateFlow("")
+    val profilePhotoUri = MutableStateFlow<String?>(null)
+    val profileLocalId = MutableStateFlow("BCL-LOCAL")
+    val profileJoinDate = MutableStateFlow(formatProfileJoinDate())
+    val replayBrandLabel = MutableStateFlow(DEFAULT_REPLAY_BRAND_LABEL)
 
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
@@ -630,6 +722,18 @@ object AppSettings {
      * option, honoured only while [liquidGlass] is on.
      */
     val glassPerformance = MutableStateFlow(false)
+
+    /**
+     * Liquid Glass clarity: `0f` = Tinted (classic frosted fill) ↔ `1f` = 100% Clear
+     * (Mornye-style crystal-clear glass with minimal dark/grey tint). Defaults to 100% Clear.
+     */
+    val glassClarity = MutableStateFlow(1f)
+
+    /**
+     * Decorative specular rim outlines on Liquid Glass surfaces. Turning this off hides
+     * borders/rims while keeping blur and optical refraction active.
+     */
+    val glassOutlines = MutableStateFlow(true)
 
     /**
      * Blurs what scrolls under the status bar and the top controls, easing out
@@ -1269,6 +1373,29 @@ object AppSettings {
         appFont.value = runCatching {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
+        accentColor.value = runCatching {
+            AccentColorPreset.valueOf(prefs.getString(KEY_ACCENT_COLOR, null) ?: AccentColorPreset.CORAL.name)
+        }.getOrDefault(AccentColorPreset.CORAL)
+        customAccentHex.value = prefs.getString(KEY_CUSTOM_ACCENT_HEX, null)
+            ?.let(::parseAccentHex)
+            ?.let(::formatAccentHex)
+            ?: DEFAULT_CUSTOM_ACCENT_HEX
+        profileDisplayName.value = prefs.getString(KEY_PROFILE_DISPLAY_NAME, null).orEmpty()
+        profileUsername.value = prefs.getString(KEY_PROFILE_USERNAME, null).orEmpty()
+        profilePhotoUri.value = prefs.getString(KEY_PROFILE_PHOTO_URI, null)?.takeIf { it.isNotBlank() }
+        val existingId = prefs.getString(KEY_PROFILE_LOCAL_ID, null)?.takeIf { it.isNotBlank() }
+        val existingJoin = prefs.getString(KEY_PROFILE_JOIN_DATE, null)?.takeIf { it.isNotBlank() }
+        val resolvedId = existingId ?: generateLocalProfileId()
+        val resolvedJoin = existingJoin ?: formatProfileJoinDate()
+        if (existingId == null || existingJoin == null) {
+            prefs.edit()
+                .putString(KEY_PROFILE_LOCAL_ID, resolvedId)
+                .putString(KEY_PROFILE_JOIN_DATE, resolvedJoin)
+                .apply()
+        }
+        profileLocalId.value = resolvedId
+        profileJoinDate.value = resolvedJoin
+        replayBrandLabel.value = effectiveReplayBrandLabel(prefs.getString(KEY_REPLAY_BRAND_LABEL, null))
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
@@ -1313,6 +1440,8 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
+        glassClarity.value = prefs.getFloat(KEY_GLASS_CLARITY, 1f).coerceIn(0f, 1f)
+        glassOutlines.value = prefs.getBoolean(KEY_GLASS_OUTLINES, true)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
@@ -1501,25 +1630,7 @@ object AppSettings {
      * lets the settings page show which ceiling is currently in force.
      */
     private fun watchConnection(context: Context) {
-        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
-        val refresh = {
-            meteredConnection.value = runCatching {
-                if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered
-            }.getOrNull()
-        }
-        refresh()
-        runCatching {
-            manager.registerDefaultNetworkCallback(
-                object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) = refresh()
-                    override fun onLost(network: Network) = refresh()
-                    override fun onCapabilitiesChanged(
-                        network: Network,
-                        capabilities: NetworkCapabilities,
-                    ) = refresh()
-                },
-            )
-        }
+        meteredConnection.value = null
     }
 
     fun setAutoplay(value: Boolean) {
@@ -1767,6 +1878,53 @@ object AppSettings {
         prefs.edit().putString(KEY_APP_FONT, value.name).apply()
     }
 
+    fun setAccentColor(value: AccentColorPreset) {
+        accentColor.value = value
+        prefs.edit().putString(KEY_ACCENT_COLOR, value.name).apply()
+    }
+
+    fun setCustomAccentHex(rawHex: String): Boolean {
+        val parsed = parseAccentHex(rawHex) ?: return false
+        val normalized = formatAccentHex(parsed)
+        customAccentHex.value = normalized
+        accentColor.value = AccentColorPreset.CUSTOM
+        prefs.edit()
+            .putString(KEY_CUSTOM_ACCENT_HEX, normalized)
+            .putString(KEY_ACCENT_COLOR, AccentColorPreset.CUSTOM.name)
+            .apply()
+        return true
+    }
+
+    fun setProfileIdentity(displayName: String, username: String) {
+        val cleanName = displayName.trim().take(40)
+        val cleanUser = normalizeProfileUsername(username)
+        profileDisplayName.value = cleanName
+        profileUsername.value = cleanUser
+        prefs.edit()
+            .putString(KEY_PROFILE_DISPLAY_NAME, cleanName)
+            .putString(KEY_PROFILE_USERNAME, cleanUser)
+            .apply()
+    }
+
+    fun setProfilePhotoUri(uriString: String?) {
+        val normalized = uriString?.trim()?.takeIf { it.isNotEmpty() }
+        profilePhotoUri.value = normalized
+        prefs.edit().apply {
+            if (normalized != null) putString(KEY_PROFILE_PHOTO_URI, normalized)
+            else remove(KEY_PROFILE_PHOTO_URI)
+        }.apply()
+    }
+
+    fun setReplayBrandLabel(raw: String) {
+        val trimmed = raw.trim().take(28)
+        val effective = effectiveReplayBrandLabel(trimmed)
+        replayBrandLabel.value = effective
+        prefs.edit().apply {
+            if (trimmed.isEmpty()) remove(KEY_REPLAY_BRAND_LABEL)
+            else putString(KEY_REPLAY_BRAND_LABEL, trimmed)
+        }.apply()
+    }
+
     fun setReduceAnimation(value: Boolean) {
         reduceAnimation.value = value
         if (value) highPerformanceMode.value = false
@@ -1913,6 +2071,17 @@ object AppSettings {
     fun setGlassPerformance(value: Boolean) {
         glassPerformance.value = value
         prefs.edit().putBoolean(KEY_GLASS_PERFORMANCE, value).apply()
+    }
+
+    fun setGlassClarity(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        glassClarity.value = clamped
+        prefs.edit().putFloat(KEY_GLASS_CLARITY, clamped).apply()
+    }
+
+    fun setGlassOutlines(value: Boolean) {
+        glassOutlines.value = value
+        prefs.edit().putBoolean(KEY_GLASS_OUTLINES, value).apply()
     }
 
     fun setProgressiveBlur(value: Boolean) {
@@ -2752,6 +2921,14 @@ object AppSettings {
     private const val KEY_KARAOKE_OTHER = "karaoke_other_level"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_APP_FONT = "app_font"
+    private const val KEY_ACCENT_COLOR = "accent_color"
+    private const val KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
+    private const val KEY_PROFILE_DISPLAY_NAME = "profile_display_name"
+    private const val KEY_PROFILE_USERNAME = "profile_username"
+    private const val KEY_PROFILE_PHOTO_URI = "profile_photo_uri"
+    private const val KEY_PROFILE_LOCAL_ID = "profile_local_id"
+    private const val KEY_PROFILE_JOIN_DATE = "profile_join_date"
+    private const val KEY_REPLAY_BRAND_LABEL = "replay_brand_label"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION = "auto_play_on_bluetooth_connection"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
@@ -2790,6 +2967,8 @@ object AppSettings {
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
+    private const val KEY_GLASS_CLARITY = "glass_clarity"
+    private const val KEY_GLASS_OUTLINES = "glass_outlines"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"

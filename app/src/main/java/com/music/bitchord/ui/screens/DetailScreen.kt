@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Check
 import com.music.bitchord.data.model.LibraryState
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
@@ -183,7 +184,14 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.launch
 import com.music.bitchord.ui.theme.ArtworkPalette
+import com.music.bitchord.ui.theme.luminousGlassCardBorder
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
 import java.util.Locale
@@ -370,6 +378,8 @@ fun DetailScreen(
      * [ArtworkPalette] so it reads as this page rather than a sheet over it.
      */
     reorder: (@Composable (ArtworkPalette) -> Unit)? = null,
+    /** Set for offline playlists so users can pick a custom cover image directly from the header. */
+    onEditCover: (() -> Unit)? = null,
 ) {
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     // A folder keeps its own sort — the one its top bar menu sets — rather
@@ -397,49 +407,10 @@ fun DetailScreen(
     // confirmed by a shared title in both catalogues — so it waits for the
     // page's songs. Null until (and unless) it arrives; the YouTube header
     // stands in meanwhile.
-    var appleArt by remember(page.browseId) {
-        mutableStateOf(if (isArtist) AppleArtistArtRepository.cached(page.browseId) else null)
-    }
-    val songsLoading = page.songs is UiState.Loading
-    LaunchedEffect(page.browseId, page.title, songsLoading) {
-        if (isArtist && !songsLoading) {
-            appleArt = AppleArtistArtRepository.artFor(page.browseId, page.title) { page.appleCatalogue() } ?: appleArt
-        }
-    }
-    // Secondary provider: handwritten signature from the user's own
-    // artist-signature API. Drawn only when Apple has no title logo.
-    val signatureEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
-    val signatureBaseUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
-    val signatureUpdates by ArtistSignatureRepository.updates.collectAsStateWithLifecycle()
-    var signature by remember(page.browseId) { mutableStateOf<ArtistSignature?>(null) }
-    // Opened from a track, the title is the whole credit ("A, B & C") until the
-    // page loads and swaps in the one artist's name. Searching a credit finds
-    // nobody, so a title that reads as several artists waits for that swap; any
-    // other name starts the moment the page opens.
-    val nameSettled = !page.title.looksLikeCredit() || page.songs !is UiState.Loading
-    LaunchedEffect(page.browseId, page.title, nameSettled, signatureEnabled, signatureBaseUrl, signatureUpdates) {
-        if (!isArtist || !nameSettled) return@LaunchedEffect
-        val base = ArtistSignatureRepository.effectiveBaseUrl(signatureEnabled, signatureBaseUrl)
-        if (base == null) {
-            signature = null
-            return@LaunchedEffect
-        }
-        // Bounded retries with backoff: a sleeping self-hosted API needs
-        // ~30-60s to wake (Render free tier), and a single miss here would
-        // otherwise stand until the page is reopened. Genuine misses aren't
-        // cached, so retrying is cheap. Covers roughly a full wake cycle.
-        val backoff = listOf(0L, 5_000L, 15_000L, 30_000L)
-        for (wait in backoff) {
-            if (wait > 0) delay(wait)
-            signature = ArtistSignatureRepository.cached(page.title, base)
-                ?: ArtistSignatureRepository.signatureFor(page.title, base)
-                ?: signature
-            if (signature != null) return@LaunchedEffect
-        }
-    }
+    val appleArt: AppleArtistArt? = null
+    val signature: ArtistSignature? = null
     val palette = rememberArtworkPalette(
-        imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
-        keyColors = if (disableArtistVideo) appleArt?.stillKeyColors else appleArt?.keyColors(),
+        imageUrl = page.thumbnailUrl,
     )
 
     // Narrowing the running order in place — the release equivalent of the
@@ -610,6 +581,7 @@ fun DetailScreen(
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
                         onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } },
+                        onEditCover = onEditCover,
                     )
                 }
             }
@@ -940,6 +912,8 @@ private fun ReleaseHeader(
     onToggleLibrary: (() -> Unit)?,
     /** The Cached songs folder's: saves every track on it to Downloads. Null hides it. */
     onDownloadAll: (() -> Unit)? = null,
+    /** Set for offline playlists so users can pick a custom cover image directly from the header. */
+    onEditCover: (() -> Unit)? = null,
 ) {
     val (credit, meta) = page.headerLines(songs.size, songs.playtime())
     // Every row on a release carries the same credit — see [pageCredit] — so
@@ -1018,42 +992,88 @@ private fun ReleaseHeader(
                     )
                 }
             }
-        } else Box(
-            Modifier
-                .size(sleeveSize)
-                .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)
-                .background(palette.elevated)
-                .thumbnailBorder(SLEEVE_SHAPE),
-        ) {
-            // A cover that isn't there, or wouldn't load — a device folder, a
-            // playlist with nothing on it yet, files with no picture — gets a
-            // placeholder sleeve rather than an empty square. Not shown while a
-            // real one is still on its way, so a loading cover doesn't flash
-            // a glyph first.
-            if (page.thumbnailUrl == null || artFailed) {
-                CoverPlaceholder(
-                    icon = page.placeholderIcon(),
-                    base = palette.elevated,
-                    tint = palette.onBackgroundVariant,
+        } else {
+            val coverAccent = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+            val coverDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val coverHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+            val coverScope = rememberCoroutineScope()
+            val coverScale = remember { androidx.compose.animation.core.Animatable(1f) }
+            val coverGlow = remember { androidx.compose.animation.core.Animatable(0f) }
+            val coverShape = RoundedCornerShape(24.dp)
+
+            Box(
+                Modifier
+                    .size(sleeveSize)
+                    .graphicsLayer {
+                        scaleX = coverScale.value
+                        scaleY = coverScale.value
+                    }
+                    .shadow(SLEEVE_SHADOW, coverShape)
+                    .clip(coverShape)
+                    .background(palette.elevated)
+                    .luminousGlassCardBorder(
+                        shape = coverShape,
+                        darkTheme = coverDark,
+                        accent = coverAccent,
+                    )
+                    .then(
+                        if (onEditCover != null) {
+                            Modifier.combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    coverHaptics.performHapticFeedback(
+                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
+                                    )
+                                    coverScope.launch {
+                                        launch {
+                                            coverScale.animateTo(0.95f, tween(90))
+                                            coverScale.animateTo(1.03f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
+                                            coverScale.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+                                        }
+                                        launch {
+                                            coverGlow.animateTo(0.50f, tween(110))
+                                            coverGlow.animateTo(0f, tween(220))
+                                        }
+                                        kotlinx.coroutines.delay(130)
+                                        onEditCover()
+                                    }
+                                },
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                if (page.thumbnailUrl == null || artFailed) {
+                    CoverPlaceholder(
+                        icon = page.placeholderIcon(),
+                        base = palette.elevated,
+                        tint = palette.onBackgroundVariant,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                AsyncImage(
+                    model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onState = { artFailed = it is AsyncImagePainter.State.Error },
                     modifier = Modifier.matchParentSize(),
                 )
-            }
-            AsyncImage(
-                model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onState = { artFailed = it is AsyncImagePainter.State.Error },
-                modifier = Modifier.matchParentSize(),
-            )
-            // Animated cover art, inside the same frame. Always running:
-            // unlike the player's sleeve there is no transport here to follow,
-            // and the page is only up while it's being read.
-            canvas?.let { clip ->
-                CanvasArtworkPlayer(
-                    canvas = clip,
-                    isPlaying = true,
-                    modifier = Modifier.matchParentSize(),
-                )
+                canvas?.let { clip ->
+                    CanvasArtworkPlayer(
+                        canvas = clip,
+                        isPlaying = true,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                if (coverGlow.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(coverAccent.glowHorizontalBrush(coverGlow.value))
+                            .border(2.dp, coverAccent.linearBrush(coverGlow.value), coverShape),
+                    )
+                }
             }
         }
 

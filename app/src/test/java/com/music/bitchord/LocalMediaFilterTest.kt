@@ -38,13 +38,16 @@ class LocalMediaFilterTest {
 
     @Test
     fun keepsSupportedMusicFiles() {
-        assertTrue(
-            LocalMediaRepository.isEligibleLocalMusic(
-                durationMs = 50_000,
-                displayName = "Song.flac",
-                path = "/storage/emulated/0/Music/Artist/Song.flac",
-            ),
-        )
+        for (name in listOf("Song.flac", "Song.mp3", "Song.m4a", "Song.wav", "Song.opus")) {
+            assertTrue(
+                name,
+                LocalMediaRepository.isEligibleLocalMusic(
+                    durationMs = 50_000,
+                    displayName = name,
+                    path = "/storage/emulated/0/Music/Artist/$name",
+                ),
+            )
+        }
     }
 
     @Test

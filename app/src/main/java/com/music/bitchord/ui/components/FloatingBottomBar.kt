@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,8 +55,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.floatingtabbar.clipAndFeatherToPill
+import com.music.bitchord.ui.components.floatingtabbar.pillRectFor
+import com.music.bitchord.ui.components.floatingtabbar.refractedPillOverlay
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.LocalAccentBrushSpec
+import com.music.bitchord.ui.theme.accentForegroundBrush
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -76,7 +82,7 @@ data class BottomTab(
  * Shared with [GlassNavBar], which is meant to measure the same as this bar
  * rather than merely near it.
  */
-internal val PILL_INSET = 4.dp
+internal val PILL_INSET = 5.dp
 
 /**
  * The tab bar's margin at either side of the screen: Apple's is 19pt, wider
@@ -85,10 +91,10 @@ internal val PILL_INSET = 4.dp
 internal val NAV_BAR_GUTTER = 19.dp
 
 /**
- * How far above [floatingBarInsets] the bar sits: on a gesture inset of 15dp
- * this puts its foot 21dp off the screen's edge, where Apple's is.
+ * How far above [floatingBarInsets] the bar sits: on a gesture inset of 16dp
+ * this keeps comfortable breathing room above Android 16's gesture pill.
  */
-internal val NAV_BAR_LIFT = 6.dp
+internal val NAV_BAR_LIFT = 8.dp
 
 /**
  * How far the floating bars stand off the bottom edge: the system navigation
@@ -102,35 +108,27 @@ internal val NAV_BAR_LIFT = 6.dp
 internal val floatingBarInsets: WindowInsets
     @Composable get() = WindowInsets.navigationBars.union(WindowInsets(bottom = GESTURE_BAR_FLOOR))
 
-/** A gesture bar's inset — 45px at the test phone's 3x density. */
-private val GESTURE_BAR_FLOOR = 15.dp
+/** A gesture bar's inset floor for modern edge-to-edge Android 16 gesture navigation. */
+private val GESTURE_BAR_FLOOR = 16.dp
 
 /**
- * Each tab's own vertical padding, and the counterweight to [PILL_INSET].
- *
- * The pill has no height of its own — it is whatever its contents come to — so
- * taking 2dp off the inset above would have shortened the whole bar by 4. The
- * same 2dp is added back here instead, which leaves the bar's outer height
- * exactly where it was and moves the boundary rather than the bar. The two
- * numbers are a pair: change one and the bar's height moves unless the other
- * moves against it.
+ * Each tab's own vertical padding, giving comfortable touch targets across
+ * the 4-tab bar while keeping balanced pill proportions.
  */
-internal val TAB_VERTICAL_PADDING = 6.5.dp
+internal val TAB_VERTICAL_PADDING = 9.dp
 
 /** The gap between a tab's glyph and its label, in both bars. */
-internal val TAB_ICON_LABEL_GAP = 1.dp
+internal val TAB_ICON_LABEL_GAP = 2.dp
 
 /**
- * A tab's glyph box. Apple's glyphs stand 21 to 24pt in a bar 61pt tall, a
- * larger share of it than these had at 25dp in 70; at 28 they come out at
- * Apple's sizes, and with the padding above the bar is 62dp.
+ * Slightly enlarged glyph size for the cleaner 4-tab bottom navigation bar.
  */
-internal val TAB_ICON_SIZE = 28.dp
+internal val TAB_ICON_SIZE = 30.dp
 
-/** A tab's label: Apple's 10pt, letter-spaced as SF Pro Text sets it. */
+/** A tab's label: crisp 10.5sp with gentle tracking. */
 @Composable
 internal fun tabLabelStyle(): TextStyle =
-    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.5.sp)
+    MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, letterSpacing = 0.4.sp)
 
 /**
  * The spring the selection indicator and the tab glyphs both travel on.
@@ -144,7 +142,7 @@ internal fun tabLabelStyle(): TextStyle =
  * Stiffness 320 puts the whole movement at roughly a third of a second, quick
  * enough that the tap and the arrival feel like one event.
  */
-internal val GlassSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
+internal val GlassSpring = spring<Float>(dampingRatio = 0.80f, stiffness = 480f)
 
 /**
  * How far the indicator elongates along its travel, at full stride.
@@ -270,6 +268,20 @@ fun FloatingBottomBar(
             .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, pillShape)
             .padding(horizontal = PILL_INSET, vertical = PILL_INSET),
     ) {
+        val accentSpec = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+        val livePillRect = {
+            val scaleX = 1f + lag * STRETCH
+            val scaleY = 1f - lag * STRETCH * SQUASH
+            val w = tabWidthPx * scaleX
+            val h = rowSize.height.toFloat() * scaleY
+            val cx = animatedPillOffset + tabWidthPx / 2f
+            val cy = rowSize.height / 2f
+            com.music.bitchord.ui.components.floatingtabbar.pillRectFor(
+                center = androidx.compose.ui.geometry.Offset(cx, cy),
+                size = androidx.compose.ui.geometry.Size(w, h),
+            )
+        }
+
         if (tabWidthPx > 0f) {
             Box(
                 modifier = Modifier
@@ -277,28 +289,43 @@ fun FloatingBottomBar(
                     .height(with(density) { rowSize.height.toDp() })
                     .graphicsLayer {
                         translationX = animatedPillOffset
-                        // Around its own centre, so the indicator draws out
-                        // both ways rather than growing a tail off one edge —
-                        // a leading edge that ran ahead of the glyph it is
-                        // meant to be behind would read as two things moving,
-                        // not one thing stretching.
                         scaleX = 1f + lag * STRETCH
                         scaleY = 1f - lag * STRETCH * SQUASH
                     }
                     .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    .then(
+                        if (accentSpec.isRainbow) {
+                            Modifier.background(
+                                accentSpec.glowHorizontalBrush(alpha = if (accentSpec.darkTheme) 0.16f else 0.14f),
+                            )
+                        } else {
+                            Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        },
+                    )
+                    .refractedPillOverlay(
+                        darkTheme = accentSpec.darkTheme,
+                        isRainbow = accentSpec.isRainbow,
+                    ),
             )
         }
 
-        Row(
+        val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        val glassTint = glassContentColor()
+        val adaptiveTint = if (useGlass) glassTint else null
+        val isMonoAccent = com.music.bitchord.ui.theme.LocalAccentIsMonochrome.current
+        // Strict neutral monochrome outside the glass pill.
+        val baseTabTint = if (isLightSurface) {
+            Color(0xFF1C1C1E).copy(alpha = 0.72f)
+        } else {
+            Color.White.copy(alpha = 0.72f)
+        }
+        val accentTabTint = if (isMonoAccent) (adaptiveTint ?: MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.primary
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .onSizeChanged { rowSize = it }
                 .pointerInput(Unit) {
-                    // Every drag measures from the tab selected when it starts.
-                    // A stale index here measured them all from the tab the bar
-                    // first opened on: a drag right of it still landed, while
-                    // one to the left clamped back onto it and read as no change.
                     var totalDrag = 0f
                     var dragStartIndex = currentSelectedIndex
                     detectHorizontalDragGestures(
@@ -335,27 +362,59 @@ fun FloatingBottomBar(
                         },
                     )
                 },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A real glass pill samples whatever artwork is behind it, not the
-            // theme's surface color, so a fixed onSurfaceVariant gray can lose
-            // contrast against it. Glass mode reads luminance off the surface
-            // color instead and picks pure black or white, same as the tint
-            // Echo's floating nav bar uses for its own liquid glass.
-            val glassTint = glassContentColor()
-            val adaptiveTint = if (useGlass) glassTint else null
-            tabs.forEachIndexed { index, tab ->
-                BottomBarItem(
-                    tab = tab,
-                    selected = index == selectedIndex,
-                    glassSpec = glassSpec,
-                    selectedTint = adaptiveTint,
-                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),
-                    onClick = { onTabSelected(index) },
-                    onActiveTabTap = onActiveTabTap,
-                    modifier = Modifier.weight(1f),
-                )
+            // Pass 1 (Monochrome Base): inverse-clipped with ClipOp.Difference so ZERO
+            // monochrome pixels bleed underneath the Accent overlay inside pillRect.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clipAndFeatherToPill(
+                        pillRect = { livePillRect() },
+                        clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    BottomBarItem(
+                        tab = tab,
+                        selected = index == selectedIndex,
+                        glassSpec = glassSpec,
+                        selectedTint = baseTabTint,
+                        unselectedTint = baseTabTint,
+                        onClick = { onTabSelected(index) },
+                        onActiveTabTap = onActiveTabTap,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            // Pass 2 (Accent Overlay): mutually exclusive ClipOp.Intersect on exact same livePillRect.
+            if (tabWidthPx > 0f) {
+                Row(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clipAndFeatherToPill(
+                            pillRect = { livePillRect() },
+                            clipOp = androidx.compose.ui.graphics.ClipOp.Intersect,
+                        )
+                        .accentForegroundBrush(accentSpec, enabled = true),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        BottomBarItem(
+                            tab = tab,
+                            selected = index == selectedIndex,
+                            glassSpec = glassSpec,
+                            selectedTint = accentTabTint,
+                            unselectedTint = accentTabTint,
+                            onClick = {},
+                            onActiveTabTap = {},
+                            interactive = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -372,6 +431,7 @@ private fun BottomBarItem(
     /** Overrides the theme's primary/onSurfaceVariant tint — see the glass branch above. */
     selectedTint: Color? = null,
     unselectedTint: Color? = null,
+    interactive: Boolean = true,
 ) {
     // The same spring the indicator rides, so the glyph arriving and the glass
     // arriving are one movement rather than two that nearly agree.
@@ -393,19 +453,26 @@ private fun BottomBarItem(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                if (selected) {
-                    onActiveTabTap()
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (selected) {
+                            onActiveTabTap()
+                        } else {
+                            haptics.play(Haptic.Select)
+                        }
+                        onClick()
+                    }
                 } else {
-                    haptics.play(Haptic.Select)
-                }
-                onClick()
-            }
+                    Modifier
+                },
+            )
             .padding(vertical = TAB_VERTICAL_PADDING),
     ) {
         Icon(

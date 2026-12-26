@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.music.bitchord.R
+import com.music.bitchord.ui.theme.luminousGlassCardBorder
 import com.music.bitchord.data.SongInfo
 import com.music.bitchord.data.SongInfoRepository
 import com.music.bitchord.data.compactCount
@@ -54,12 +56,17 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
     val creditsScroll = rememberScrollState()
     val onSurface = MaterialTheme.colorScheme.onSurface
 
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dialogShape = RoundedCornerShape(ALERT_CORNER)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
                 .width(ALERT_WIDTH)
-                .clip(RoundedCornerShape(ALERT_CORNER))
-                .background(MaterialTheme.colorScheme.surface),
+                .clip(dialogShape)
+                .background(
+                    MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.72f else 0.82f),
+                )
+                .luminousGlassCardBorder(shape = dialogShape, darkTheme = darkTheme),
         ) {
             Column(
                 Modifier

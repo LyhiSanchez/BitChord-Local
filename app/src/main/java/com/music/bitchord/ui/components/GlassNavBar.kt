@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,7 @@ import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.LocalAccentIsMonochrome
 import com.music.bitchord.playback.MusicOnlyPlayback
 import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.player.rememberPlayerSkipMotion
@@ -121,9 +123,23 @@ fun GlassNavBar(
     // this shape, and a fresh RoundedCornerShape each pass means a fresh factory
     // lambda, which the tab bar sees as a changed argument and recomposes on.
     val pillShape = remember { RoundedCornerShape(percent = 50) }
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val contentColor = glassContentColor()
-    val selectedColor = contentColor
-    val unselectedColor = contentColor.copy(alpha = 0.65f)
+    val isMonoAccent = LocalAccentIsMonochrome.current
+    val selectedColor = if (isMonoAccent) contentColor else MaterialTheme.colorScheme.primary
+    val indicatorColor = if (isMonoAccent) {
+        glassIndicatorColor()
+    } else {
+        MaterialTheme.colorScheme.primary.copy(
+            alpha = if (isLightSurface) 0.14f else 0.18f,
+        )
+    }
+    // Strict neutral monochrome outside the glass pill (black/dark gray in Light, white/light gray in Dark).
+    val unselectedColor = if (isLightSurface) {
+        Color(0xFF1C1C1E).copy(alpha = 0.72f)
+    } else {
+        Color.White.copy(alpha = 0.72f)
+    }
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held
@@ -133,9 +149,10 @@ fun GlassNavBar(
     // handler out of the key.
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
-    // Search is the odd one out when collapsed: a circle of its own at the end
-    // of the row. It is the last tab in BitChord's order, which is where the
-    // shape wants it anyway. Expanded, it is folded back into the pill.
+    // Playlists fills the right floating circular button when collapsed so the
+    // center now-playing pill stays compact and balanced between two circles
+    // (active/Home on the left, Playlists on the right). Expanded, all 4 tabs
+    // (Home, Explore, Library, Playlists) share the pill evenly.
     val standaloneIndex = tabs.lastIndex
 
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
@@ -201,7 +218,9 @@ fun GlassNavBar(
         colors = FloatingTabBarDefaults.colors(
             backgroundColor = Color.Transparent,
             accessoryBackgroundColor = Color.Transparent,
-            indicatorColor = glassIndicatorColor(),
+            indicatorColor = indicatorColor,
+            selectedContentColor = selectedColor,
+            unselectedContentColor = unselectedColor,
         ),
         // Flat, because the glass is not. Every surface here already draws its
         // own [Shadow.Default] as part of the backdrop pass, and the library's
@@ -221,29 +240,30 @@ fun GlassNavBar(
         // inset the ripple.
         sizes = FloatingTabBarDefaults.sizes(
             tabBarContentPadding = PaddingValues(PILL_INSET),
+            tabInlineContentPadding = PaddingValues(11.dp),
             tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING),
-            // Collapsed, Apple's row is narrower and more spaced: 48pt circles
-            // 28pt in from the screen's sides, 14pt apart, centred on the line
-            // the expanded bar's middle runs along.
+            // Decouple the floating mini-player capsule cleanly above the bottom nav dock.
+            componentSpacing = 12.dp,
+            // Collapsed, two symmetric circles flank the compact now-playing
+            // capsule with consistent horizontal spacing.
             inlineComponentSpacing = INLINE_SPACING,
             inlineBarPadding = PaddingValues(
-                start = INLINE_GUTTER - NAV_BAR_GUTTER,
-                end = INLINE_GUTTER - NAV_BAR_GUTTER,
+                start = (INLINE_GUTTER - NAV_BAR_GUTTER).coerceAtLeast(0.dp),
+                end = (INLINE_GUTTER - NAV_BAR_GUTTER).coerceAtLeast(0.dp),
                 bottom = INLINE_LIFT,
             ),
         ),
         // Held too: this is declared `Any?`, so a fresh list every pass is a
         // changed argument by identity and defeats skipping on its own.
-        contentKey = remember(selectedIndex, tabs, contentColor) {
-            listOf(selectedIndex, tabs, contentColor)
+        contentKey = remember(selectedIndex, tabs, contentColor, selectedColor, unselectedColor) {
+            listOf(selectedIndex, tabs, contentColor, selectedColor, unselectedColor)
         },
-        // Expanded, Search shares the tab pill; collapsed, it is the circle at
-        // the end of the row.
+        // Expanded, Playlists shares the 4-tab pill; collapsed, it fills the
+        // right circular button opposite the left navigation circle.
         mergeStandaloneWhenExpanded = true,
     ) {
         tabs.forEachIndexed { index, tab ->
             val isSelected = index == selectedIndex
-            val tint = if (isSelected) selectedColor else unselectedColor
             val onClick = {
                 if (isSelected) {
                     onActiveTabTap()
@@ -252,11 +272,13 @@ fun GlassNavBar(
                 }
                 currentOnTabSelected(index)
             }
+            // Read LocalContentColor so ExpandedTabs' Base pass (neutral) and Accent pass
+            // (solid or Pastel Rainbow clipped strictly to live pillRect) tint dynamically during drag.
             val icon = @Composable {
                 Icon(
                     imageVector = tab.icon,
                     contentDescription = tab.label,
-                    tint = tint,
+                    tint = androidx.compose.material3.LocalContentColor.current,
                     modifier = Modifier.size(TAB_ICON_SIZE),
                 )
             }
@@ -264,7 +286,7 @@ fun GlassNavBar(
                 Text(
                     text = tab.label,
                     style = tabLabelStyle(),
-                    color = tint,
+                    color = androidx.compose.material3.LocalContentColor.current,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     // The library's Tab stacks the glyph and the label
@@ -387,13 +409,12 @@ private fun GlassNowPlaying(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(percent = 50))
                 .padding(
-                    // The artwork sits in the end of a capsule, which curves
-                    // away from it; at 8dp its corner met the curve.
-                    start = 16.dp,
-                    end = if (isInline) 8.dp else 12.dp,
-                    // Expanded, the 40dp play button and these come to the 48dp
-                    // Apple's accessory is.
+                    // Balanced padding inside the compact capsule so album art
+                    // clears the left curve and text clears the play button.
+                    start = if (isInline) 12.dp else 16.dp,
+                    end = if (isInline) 6.dp else 12.dp,
                     top = 4.dp,
                     bottom = 4.dp,
                 ),
@@ -426,10 +447,8 @@ private fun GlassNowPlaying(
                 }
             }
             Spacer(Modifier.width(if (isInline) 8.dp else 9.dp))
-            // Title and artist at both densities, as Apple Music has them, in its
-            // small, openly spaced type (see [ACCESSORY_TITLE_SIZE]). The inline
-            // row shares its width with the tab pill and the Search circle, so
-            // a long line fades out at its end, as Apple's does.
+            // Title and artist truncate cleanly with ellipsis inside the shorter
+            // inline capsule without pushing or overlapping either circular button.
             Column(Modifier.weight(1f)) {
                 val secondary = contentColor.copy(alpha = 0.7f)
                 ExplicitSongTitle(
@@ -437,14 +456,25 @@ private fun GlassNowPlaying(
                     style = titleStyle,
                     color = contentColor,
                     badgeColor = secondary,
-                    fadeOverflow = true,
+                    fadeOverflow = !isInline,
                 )
-                FadingLine(
-                    text = song.artist,
-                    style = artistStyle,
-                    color = secondary,
-                )
+                if (isInline) {
+                    Text(
+                        text = song.artist,
+                        style = artistStyle,
+                        color = secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    FadingLine(
+                        text = song.artist,
+                        style = artistStyle,
+                        color = secondary,
+                    )
+                }
             }
+            Spacer(Modifier.width(if (isInline) 4.dp else 6.dp))
             if (isLoading) {
                 Box(Modifier.size(glyphSlot), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
@@ -500,15 +530,13 @@ private fun GlassNowPlaying(
 }
 
 /** The collapsed row's margin at either side of the screen, and its items' spacing. */
-private val INLINE_GUTTER = 28.dp
-private val INLINE_SPACING = 14.dp
+private val INLINE_GUTTER = 20.dp
+private val INLINE_SPACING = 12.dp
 
 /**
- * Half the difference between the expanded tab row, 62dp, and the collapsed
- * one, 48 — a 28dp glyph in 10dp of padding — so the one folds onto the
- * other's centre line.
+ * Keeps the 52dp collapsed row centered along the expanded bar's middle line.
  */
-private val INLINE_LIFT = 7.dp
+private val INLINE_LIFT = 10.dp
 
 /**
  * The accessory's type, measured off Apple's, collapsed and expanded alike:
@@ -529,8 +557,8 @@ private val ACCESSORY_ARTIST_SIZE = 12.sp
 private val ACCESSORY_ARTIST_TRACKING = 0.35.sp
 
 /** The accessory's artwork, about Apple's 30pt at both densities, and its corner. */
-private val ACCESSORY_ART_SIZE = 30.4.dp
-private val ACCESSORY_ART_CORNER = 5.7.dp
+private val ACCESSORY_ART_SIZE = 32.dp
+private val ACCESSORY_ART_CORNER = 6.dp
 
 /** The expanded play glyph: its triangle about Apple's 15pt tall. */
 private val EXPANDED_GLYPH_SIZE = 29.dp

@@ -73,132 +73,13 @@ object CanvasRepository {
      * lookup as streaming ones; network guards live in the caller
      * ([NowPlayingScreen], which checks [AppSettings.canvasOverCellular]).
      */
-    suspend fun canvasFor(song: Song): CanvasArtwork? {
-        // Only skip when there is no catalogue identity to search on.
-        if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
+    suspend fun canvasFor(song: Song): CanvasArtwork? = null
 
-        val title = song.title.cleaned()
-        val artist = song.artist.cleaned()
-        if (title.isBlank() || artist.isBlank()) return null
+    suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = emptyMap()
 
-        // Keyed on the track alone. The album is deliberately not part of
-        // this: it arrives after the player opens, and keying on it made the
-        // late arrival look like a different question and run the whole chain
-        // a second time. [reusable] decides when the earlier answer still
-        // stands instead.
-        val album = song.albumName
-        val spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value
-        val spotifyDisabled = AppSettings.disableSpotifyCanvas.value
-        val key = cacheKey("song|${song.videoId}", spotifyFirst, spotifyDisabled)
+    fun cached(song: Song): CanvasArtwork? = null
 
-        return resolve(key, album != null) {
-            if (spotifyFirst) {
-                firstHit(
-                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
-                    { AppleMusicCanvas.search(title, artist, album) },
-                    { TidalCanvas.search(title, artist, album) },
-                    { CommunityCanvas.search(title, artist, album) },
-                ) { it.matches(title, artist, album) }
-            } else {
-                firstHit(
-                    { AppleMusicCanvas.search(title, artist, album) },
-                    { TidalCanvas.search(title, artist, album) },
-                    { CommunityCanvas.search(title, artist, album) },
-                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
-                ) { it.matches(title, artist, album) }
-            }
-        }
-    }
-
-    /**
-     * The animated covers the lyrics share can offer for [song], by source.
-     *
-     * Starts from the clip the player is already showing ([cached]) — that is
-     * the one the listener has seen, and it was found with the album in hand,
-     * which is what lets Apple's search land. Searching again here without it
-     * was turning the player's own clip down. Whatever source the player's
-     * clip didn't come from is then looked up on its own, Apple and Spotify
-     * each, rather than first-hit-wins. A clip from Tidal or the community
-     * index comes back under [CanvasSource.OTHER]. Each search is held to
-     * [CanvasArtwork.matches].
-     */
-    suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
-        val playing = cached(song)
-        val title = song.title.cleaned()
-        val artist = song.artist.cleaned()
-        if (title.isBlank() || artist.isBlank()) {
-            return@coroutineScope playing?.let { mapOf(it.source to it) }.orEmpty()
-        }
-        val album = song.albumName ?: playing?.album
-        fun CanvasArtwork?.ok() = this?.takeIf { it.matches(title, artist, album) }
-        val apple = async(Dispatchers.IO) {
-            if (playing?.source == CanvasSource.APPLE) playing
-            else runCatching { AppleMusicCanvas.search(title, artist, album) }.getOrNull().ok()
-        }
-        val spotify = async(Dispatchers.IO) {
-            when {
-                AppSettings.disableSpotifyCanvas.value -> null
-                playing?.source == CanvasSource.SPOTIFY -> playing
-                else -> runCatching { SpotifyCanvas.search(title, artist, album) }.getOrNull().ok()
-            }
-        }
-        buildMap {
-            if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
-            apple.await()?.let { put(CanvasSource.APPLE, it) }
-            spotify.await()?.let { put(CanvasSource.SPOTIFY, it) }
-        }
-    }
-
-    /**
-     * A canvas already worked out for [song], without going near the network.
-     *
-     * Lets a caller paint what it knows before it starts waiting on anything —
-     * reopening the player on a track resolved a minute ago should not go
-     * through the settling delay again to arrive back at the same clip.
-     */
-    fun cached(song: Song): CanvasArtwork? {
-        val key = cacheKey(
-            base = "song|${song.videoId}",
-            spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value,
-            spotifyDisabled = AppSettings.disableSpotifyCanvas.value,
-        )
-        return synchronized(cache) { cache[key]?.artwork }
-            ?.takeUnless { AppSettings.disableSpotifyCanvas.value && it.source == CanvasSource.SPOTIFY }
-    }
-
-    /**
-     * The canvas for a release, for the album page's header artwork.
-     *
-     * A separate lookup rather than the first track's: the services hang
-     * motion artwork off the album, so asking for it directly is both fewer
-     * requests and a better match than picking a song and hoping it sits on
-     * the right edition.
-     */
-    suspend fun canvasForAlbum(album: String, artist: String): CanvasArtwork? {
-        val name = album.cleaned()
-        val credit = artist.cleaned()
-        if (name.isBlank() || credit.isBlank()) return null
-
-        val spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value
-        val spotifyDisabled = AppSettings.disableSpotifyCanvas.value
-        return resolve(cacheKey("album|$name|$credit", spotifyFirst, spotifyDisabled), withAlbum = true) {
-            if (spotifyFirst) {
-                firstHit(
-                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
-                    { AppleMusicCanvas.searchAlbum(name, credit) },
-                    { TidalCanvas.searchAlbum(name, credit) },
-                    { CommunityCanvas.searchAlbum(name, credit) },
-                ) { it.matches(name, credit, name) }
-            } else {
-                firstHit(
-                    { AppleMusicCanvas.searchAlbum(name, credit) },
-                    { TidalCanvas.searchAlbum(name, credit) },
-                    { CommunityCanvas.searchAlbum(name, credit) },
-                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
-                ) { it.matches(name, credit, name) }
-            }
-        }
-    }
+    suspend fun canvasForAlbum(album: String, artist: String): CanvasArtwork? = null
 
     /** Provider settings are part of the question, not just the search order. */
     private fun cacheKey(base: String, spotifyFirst: Boolean, spotifyDisabled: Boolean): String =

@@ -406,11 +406,12 @@ private fun drawHeader(
     val brand = type.heading(46f, 0xE6FFFFFF.toInt()).apply {
         textAlign = Paint.Align.RIGHT
     }
-    canvas.drawText("BitChord", POSTER_W - MARGIN, 132f, brand)
+    val brandText = com.music.bitchord.data.settings.AppSettings.replayBrandLabel.value
+    canvas.drawText(brandText, POSTER_W - MARGIN, 132f, brand)
     // The mark, to the left of the word, exactly as the story header and the
     // card carry it. Without it the one artefact of this app that ends up in
     // somebody else's chat was the only place the logo didn't appear.
-    val wordWidth = brand.measureText("BitChord")
+    val wordWidth = brand.measureText(brandText)
     drawLogo(canvas, context, POSTER_W - MARGIN - wordWidth - LOGO_GAP, 132f)
 
     val credit = listOfNotNull(
@@ -585,8 +586,11 @@ private fun drawGenres(canvas: Canvas, context: Context, type: Fonts, summary: R
 }
 
 private fun drawFooter(canvas: Canvas, context: Context, type: Fonts) {
+    val brandText = com.music.bitchord.data.settings.AppSettings.replayBrandLabel.value
+    val footer = context.getString(R.string.counted_on_device_with_bitchord)
+        .replace("BitChord", brandText, ignoreCase = true)
     canvas.drawText(
-        context.getString(R.string.counted_on_device_with_bitchord),
+        footer,
         MARGIN,
         POSTER_H - 64f,
         type.label(24f, 0x73FFFFFF, tracking = 0.08f),
