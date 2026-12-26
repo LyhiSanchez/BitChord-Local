@@ -43,7 +43,8 @@ import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.backdrop.Backdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.drawBackdrop
-import com.music.bitchord.ui.components.backdrop.effects.lens
+import com.music.bitchord.ui.components.backdrop.effects.blur
+import com.music.bitchord.ui.components.backdrop.effects.liquidGlassPillRefraction
 import com.music.bitchord.ui.components.backdrop.highlight.Highlight
 import com.music.bitchord.ui.components.backdrop.shadow.Shadow
 import kotlinx.coroutines.CoroutineScope
@@ -359,23 +360,24 @@ internal class GlassPillMotion(
     }
 
     private companion object {
-        const val TRAVEL_STIFFNESS = 280.0
-        const val TRAVEL_DAMPING = 31.4
+        // Punchy ~120-160ms snap spring (stiffness 480, dampingRatio ~0.80 => 2 * 0.8 * sqrt(480) = 35.05).
+        const val TRAVEL_STIFFNESS = 480.0
+        const val TRAVEL_DAMPING = 35.05
 
-        /** Damping ratio 0.6 across, 0.7 down, so width overshoots a shade further. */
-        const val LIFT_STIFFNESS = 250.0
-        const val LIFT_DAMPING_X = 19.0
-        const val LIFT_DAMPING_Y = 22.1
+        /** Snappy lift spring (~120ms) with subtle overshoot on press/release. */
+        const val LIFT_STIFFNESS = 480.0
+        const val LIFT_DAMPING_X = 32.5
+        const val LIFT_DAMPING_Y = 35.5
 
-        /** Critically damped and four times as stiff: the glass is on long before the size settles. */
-        const val MATERIAL_STIFFNESS = 1000.0
-        const val MATERIAL_DAMPING = 63.3
+        /** Crisp optical glass transition on touch and release. */
+        const val MATERIAL_STIFFNESS = 1200.0
+        const val MATERIAL_DAMPING = 69.3
 
-        const val HANDOVER_START = 0.92
-        const val HANDOVER_TAU = 0.09
-        const val GLASS_RETURN_TAU = 0.05
-        const val FOLLOW_TAU = 0.05
-        const val SIGN_TAU = 0.25
+        const val HANDOVER_START = 0.88
+        const val HANDOVER_TAU = 0.06
+        const val GLASS_RETURN_TAU = 0.04
+        const val FOLLOW_TAU = 0.038
+        const val SIGN_TAU = 0.16
 
         /** Semi-implicit Euler in 1/240 s substeps, so a long frame cannot blow it up. */
         fun springStep(
@@ -651,7 +653,7 @@ internal fun GlassSelectionPill(
     val backdrop = remember(page, barGlass, tabRow, fillColor, glassPerformance) {
         SelectionPillBackdrop(page, barGlass, tabRow) {
             if (glassPerformance) fillColor
-            else fillColor.copy(alpha = fillColor.alpha * (1f - motion.material))
+            else fillColor.copy(alpha = fillColor.alpha * (1f - 0.76f * motion.material))
         }
     }
     Box(
@@ -661,15 +663,29 @@ internal fun GlassSelectionPill(
                 shape = { shape },
                 effects = {
                     if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        lens(
-                            refractionHeight = LENS_HEIGHT.toPx() * motion.glassPresence,
-                            refractionAmount = LENS_AMOUNT.toPx() * motion.material,
-                            chromaticAberration = true,
+                        val dragProgress = motion.material
+                        // Crystal-clear low blur during active drag, ultra-light polish when idle.
+                        val microBlurPx = (1.6f * (1f - 0.65f * dragProgress)) * density
+                        if (microBlurPx > 0.25f) {
+                            blur(microBlurPx)
+                        }
+                        // Strong curved-bevel Snell refraction + center convex zoom + edge RGB dispersion.
+                        val strengthPx = (11.dp + 9.dp * dragProgress).toPx()
+                        val dispersionPx = 1.1f + 1.2f * dragProgress
+                        val zoomFactor = 1.045f + 0.045f * dragProgress
+                        liquidGlassPillRefraction(
+                            refractionStrength = strengthPx,
+                            dispersionPx = dispersionPx,
+                            zoom = zoomFactor,
+                            bevelFraction = 0.24f,
+                            dragProgress = dragProgress,
+                            rimIntensity = 0.78f + 0.22f * dragProgress,
+                            isDark = accent.darkTheme,
                         )
                     }
                 },
                 highlight = {
-                    val alpha = motion.material * rimOf(motion.glassPresence)
+                    val alpha = (0.35f + 0.65f * motion.material) * motion.glassPresence.coerceAtLeast(0.45f)
                     if (alpha > 0f) Highlight.Default.copy(alpha = alpha) else null
                 },
                 shadow = {
@@ -680,16 +696,13 @@ internal fun GlassSelectionPill(
             .refractedPillOverlay(
                 darkTheme = accent.darkTheme,
                 isRainbow = accent.isRainbow,
-                alpha = { (0.45f + 0.55f * motion.material) * motion.glassPresence.coerceAtLeast(0.65f) },
+                alpha = { (0.30f + 0.48f * motion.material) * motion.glassPresence.coerceAtLeast(0.55f) },
             ),
     )
 }
 
 /** The rim and its shadow are gone by the time the hand-off is 55% through. */
 private fun rimOf(presence: Float): Float = ((presence - 0.45f) / 0.55f).coerceIn(0f, 1f)
-
-private val LENS_HEIGHT = 12.dp
-private val LENS_AMOUNT = 14.dp
 
 private val PILL_SHADOW = Shadow(
     radius = 12.dp,

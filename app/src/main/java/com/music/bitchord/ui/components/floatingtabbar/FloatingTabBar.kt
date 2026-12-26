@@ -852,13 +852,25 @@ private fun SharedTransitionScope.ExpandedTabs(
     val padBottomPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
     val rowHeightPx = rowSize.height.toFloat()
     val restSize = Size(tabWidthPx, rowHeightPx)
-    val liftedHeightPx = rowHeightPx + padTopPx + padBottomPx +
-        with(density) { PILL_GROW_HEIGHT.toPx() }
+    // Lift and expand smoothly to ~1.12x scale on press/drag (subtle horizontal stretch/squish applied by motion).
+    val liftedHeightPx = if (rowHeightPx > 0f) {
+        maxOf(
+            rowHeightPx * 1.12f,
+            rowHeightPx + padTopPx + padBottomPx + with(density) { (PILL_GROW_HEIGHT * 0.65f).toPx() },
+        )
+    } else {
+        rowHeightPx
+    }
     val liftedSize = if (rowHeightPx > 0f) {
-        Size(liftedHeightPx * tabWidthPx / rowHeightPx, liftedHeightPx)
+        Size(tabWidthPx * 1.12f, liftedHeightPx)
     } else {
         restSize
     }
+    // Single synchronized visibility gate for the clipped Accent overlay & optical glass pill
+    // so scroll-down collapse / scroll-up expand never duplicates or ghosts the Home icon.
+    val isExpandedSettled =
+        animatedVisibilityScope.transition.currentState == EnterExitState.Visible &&
+            animatedVisibilityScope.transition.targetState == EnterExitState.Visible
     // Where the pill's centre is in the row, for a position in tab steps.
     val pillCenterInRow: (Float) -> Offset = { position ->
         val x = position * tabStepPx + tabWidthPx / 2f
@@ -906,7 +918,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                     .padding(contentPadding)
                     .animateContentSize()
             ) {
-                if (showPill && (!glassPill || pill.isFlat)) {
+                if (showPill && !glassPill && isExpandedSettled) {
                     FlatSelectionPill(
                         color = colors.indicatorColor,
                         modifier = Modifier
@@ -1055,8 +1067,9 @@ private fun SharedTransitionScope.ExpandedTabs(
 
                     // Pass 2 (Accent): identical metrics overlaid and clipped strictly to livePillRect
                     // with subtle horizontal feathering so icons & labels shift to Accent (solid or Pastel Rainbow)
-                    // dynamically as the pill slides across them.
-                    if (showPill) {
+                    // dynamically as the pill slides across them. Hidden immediately during collapse/expand
+                    // transitions so the sharedElement Home icon never doubles or ghosts.
+                    if (showPill && isExpandedSettled) {
                         CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides accentInk) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
@@ -1098,7 +1111,7 @@ private fun SharedTransitionScope.ExpandedTabs(
             }
         }
 
-        if (glassPill && showPill && !pill.isFlat) {
+        if (glassPill && showPill && isExpandedSettled) {
             GlassSelectionPill(
                 motion = pill,
                 fillColor = colors.indicatorColor,

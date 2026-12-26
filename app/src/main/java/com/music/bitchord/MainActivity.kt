@@ -4911,7 +4911,9 @@ private fun BitChordApp(
                         inPlayerSheet = true,
                         preview = if (menuFromQueue) {
                             { song -> com.music.bitchord.ui.player.QueueSongPreview(song) }
-                        } else null,
+                        } else {
+                            { song -> com.music.bitchord.ui.components.HeldSongPreview(song) }
+                        },
                         onDismiss = { songActions = null },
                         onPreviewClick = { song ->
                             song.albumId?.let { id ->
@@ -4993,7 +4995,9 @@ private fun BitChordApp(
                 onDismiss = { songActions = null },
                 preview = if (menuFromQueue) {
                     { song -> com.music.bitchord.ui.player.QueueSongPreview(song) }
-                } else null,
+                } else {
+                    { song -> com.music.bitchord.ui.components.HeldSongPreview(song) }
+                },
                 // Tapping the lifted track opens its album, as Apple Music's does.
                 onPreviewClick = { song ->
                     song.albumId?.let { id ->
@@ -5477,6 +5481,7 @@ private fun BitChordApp(
                 item = browseActions,
                 held = browseMenuOrigin,
                 hazeState = hazeState,
+                preview = { target -> com.music.bitchord.ui.components.HeldBrowsePreview(target) },
                 onDismiss = { browseActions = null },
                 // Tapping the lifted card opens it, as a tap on it in the list
                 // would have. Not for a Local Music grouping, which has no page.

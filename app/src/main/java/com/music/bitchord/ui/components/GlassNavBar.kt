@@ -133,7 +133,7 @@ fun GlassNavBar(
             alpha = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) 0.16f else 0.20f,
         )
     }
-    val unselectedColor = contentColor.copy(alpha = 0.65f)
+    val unselectedColor = contentColor.copy(alpha = 0.68f)
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held
@@ -237,7 +237,7 @@ fun GlassNavBar(
             tabInlineContentPadding = PaddingValues(11.dp),
             tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING),
             // Decouple the floating mini-player capsule cleanly above the bottom nav dock.
-            componentSpacing = 10.dp,
+            componentSpacing = 12.dp,
             // Collapsed, two symmetric circles flank the compact now-playing
             // capsule with consistent horizontal spacing.
             inlineComponentSpacing = INLINE_SPACING,
