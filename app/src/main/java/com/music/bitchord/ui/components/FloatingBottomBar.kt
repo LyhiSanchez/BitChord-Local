@@ -54,8 +54,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.floatingtabbar.clipAndFeatherToPill
+import com.music.bitchord.ui.components.floatingtabbar.pillRectFor
+import com.music.bitchord.ui.components.floatingtabbar.refractedPillOverlay
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.LocalAccentBrushSpec
+import com.music.bitchord.ui.theme.accentForegroundBrush
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -262,6 +267,20 @@ fun FloatingBottomBar(
             .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, pillShape)
             .padding(horizontal = PILL_INSET, vertical = PILL_INSET),
     ) {
+        val accentSpec = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+        val livePillRect = {
+            val scaleX = 1f + lag * STRETCH
+            val scaleY = 1f - lag * STRETCH * SQUASH
+            val w = tabWidthPx * scaleX
+            val h = rowSize.height.toFloat() * scaleY
+            val cx = animatedPillOffset + tabWidthPx / 2f
+            val cy = rowSize.height / 2f
+            com.music.bitchord.ui.components.floatingtabbar.pillRectFor(
+                center = androidx.compose.ui.geometry.Offset(cx, cy),
+                size = androidx.compose.ui.geometry.Size(w, h),
+            )
+        }
+
         if (tabWidthPx > 0f) {
             Box(
                 modifier = Modifier
@@ -269,28 +288,37 @@ fun FloatingBottomBar(
                     .height(with(density) { rowSize.height.toDp() })
                     .graphicsLayer {
                         translationX = animatedPillOffset
-                        // Around its own centre, so the indicator draws out
-                        // both ways rather than growing a tail off one edge —
-                        // a leading edge that ran ahead of the glyph it is
-                        // meant to be behind would read as two things moving,
-                        // not one thing stretching.
                         scaleX = 1f + lag * STRETCH
                         scaleY = 1f - lag * STRETCH * SQUASH
                     }
                     .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    .then(
+                        if (accentSpec.isRainbow) {
+                            Modifier.background(
+                                accentSpec.glowHorizontalBrush(alpha = if (accentSpec.darkTheme) 0.16f else 0.14f),
+                            )
+                        } else {
+                            Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        },
+                    )
+                    .refractedPillOverlay(
+                        darkTheme = accentSpec.darkTheme,
+                        isRainbow = accentSpec.isRainbow,
+                    ),
             )
         }
 
-        Row(
+        val glassTint = glassContentColor()
+        val adaptiveTint = if (useGlass) glassTint else null
+        val isMonoAccent = com.music.bitchord.ui.theme.LocalAccentIsMonochrome.current
+        val baseTabTint = adaptiveTint?.copy(alpha = 0.65f) ?: MaterialTheme.colorScheme.onSurfaceVariant
+        val accentTabTint = if (isMonoAccent) (adaptiveTint ?: MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.primary
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .onSizeChanged { rowSize = it }
                 .pointerInput(Unit) {
-                    // Every drag measures from the tab selected when it starts.
-                    // A stale index here measured them all from the tab the bar
-                    // first opened on: a drag right of it still landed, while
-                    // one to the left clamped back onto it and read as no change.
                     var totalDrag = 0f
                     var dragStartIndex = currentSelectedIndex
                     detectHorizontalDragGestures(
@@ -327,29 +355,50 @@ fun FloatingBottomBar(
                         },
                     )
                 },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A real glass pill samples whatever artwork is behind it, not the
-            // theme's surface color, so a fixed onSurfaceVariant gray can lose
-            // contrast against it. Glass mode reads luminance off the surface
-            // color instead and picks pure black or white, same as the tint
-            // Echo's floating nav bar uses for its own liquid glass.
-            val glassTint = glassContentColor()
-            val adaptiveTint = if (useGlass) glassTint else null
-            val isMonoAccent = com.music.bitchord.ui.theme.LocalAccentIsMonochrome.current
-            val selectedTabTint = if (isMonoAccent) adaptiveTint else MaterialTheme.colorScheme.primary
-            tabs.forEachIndexed { index, tab ->
-                BottomBarItem(
-                    tab = tab,
-                    selected = index == selectedIndex,
-                    glassSpec = glassSpec,
-                    selectedTint = selectedTabTint,
-                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),
-                    onClick = { onTabSelected(index) },
-                    onActiveTabTap = onActiveTabTap,
-                    modifier = Modifier.weight(1f),
-                )
+            // Pass 1 (Base): neutral inactive color; owns clicks.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    BottomBarItem(
+                        tab = tab,
+                        selected = index == selectedIndex,
+                        glassSpec = glassSpec,
+                        selectedTint = baseTabTint,
+                        unselectedTint = baseTabTint,
+                        onClick = { onTabSelected(index) },
+                        onActiveTabTap = onActiveTabTap,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            // Pass 2 (Accent): overlaid identical metrics clipped & feathered strictly to livePillRect.
+            if (tabWidthPx > 0f) {
+                Row(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .accentForegroundBrush(accentSpec, enabled = true)
+                        .clipAndFeatherToPill(pillRect = livePillRect),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        BottomBarItem(
+                            tab = tab,
+                            selected = index == selectedIndex,
+                            glassSpec = glassSpec,
+                            selectedTint = accentTabTint,
+                            unselectedTint = accentTabTint,
+                            onClick = {},
+                            onActiveTabTap = {},
+                            interactive = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -366,6 +415,7 @@ private fun BottomBarItem(
     /** Overrides the theme's primary/onSurfaceVariant tint — see the glass branch above. */
     selectedTint: Color? = null,
     unselectedTint: Color? = null,
+    interactive: Boolean = true,
 ) {
     // The same spring the indicator rides, so the glyph arriving and the glass
     // arriving are one movement rather than two that nearly agree.
@@ -390,17 +440,23 @@ private fun BottomBarItem(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                if (selected) {
-                    onActiveTabTap()
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (selected) {
+                            onActiveTabTap()
+                        } else {
+                            haptics.play(Haptic.Select)
+                        }
+                        onClick()
+                    }
                 } else {
-                    haptics.play(Haptic.Select)
-                }
-                onClick()
-            }
+                    Modifier
+                },
+            )
             .padding(vertical = TAB_VERTICAL_PADDING),
     ) {
         Icon(

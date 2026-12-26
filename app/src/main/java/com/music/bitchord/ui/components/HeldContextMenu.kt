@@ -147,19 +147,18 @@ fun <T : Any> HeldContextMenu(
 
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
-    // Plain white or black at half strength, so the blur shows through as
-    // frost rather than the surface greys reading as a flat slab over it. With
-    // no blur behind there is nothing for that to frost, so the plate firms up
-    // to stay legible over the bare scrim.
-    val plate = (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
-    val hairline = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+    // More translucent Liquid Glass plate so blurred artwork/screen shines through cleanly.
+    val plate = (if (dark) Color(0xFF141418) else Color(0xFFF6F6FA)).copy(
+        alpha = if (reduceDynamicBlur) 0.80f else if (dark) 0.34f else 0.42f,
+    )
+    val hairline = if (dark) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.72f)
     // The scrim does less work when the blur is there to push the page back,
     // and more when it is the only thing doing it.
     val scrimColor = when {
-        reduceDynamicBlur && dark -> Color.Black.copy(alpha = 0.62f)
-        reduceDynamicBlur -> Color.Black.copy(alpha = 0.36f)
-        dark -> Color.Black.copy(alpha = 0.30f)
-        else -> Color.Black.copy(alpha = 0.10f)
+        reduceDynamicBlur && dark -> Color.Black.copy(alpha = 0.56f)
+        reduceDynamicBlur -> Color.Black.copy(alpha = 0.30f)
+        dark -> Color.Black.copy(alpha = 0.24f)
+        else -> Color.Black.copy(alpha = 0.08f)
     }
     val cardShape = RoundedCornerShape(CARD_RADIUS)
     val platePadding = 8.dp

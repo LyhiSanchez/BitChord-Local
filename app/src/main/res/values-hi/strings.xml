@@ -1753,6 +1753,7 @@
     <string name="accent_preset_sky">Sky Blue</string>
     <string name="accent_preset_mint">Mint</string>
     <string name="accent_preset_amber">Amber</string>
+    <string name="accent_preset_pastel_rainbow">Pastel</string>
     <string name="accent_preset_custom">Custom</string>
     <string name="accent_custom_hex_hint">Hex color (e.g. #FA2D48)</string>
     <string name="accent_apply">Apply</string>

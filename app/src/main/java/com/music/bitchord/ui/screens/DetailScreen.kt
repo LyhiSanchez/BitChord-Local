@@ -184,7 +184,14 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.launch
 import com.music.bitchord.ui.theme.ArtworkPalette
+import com.music.bitchord.ui.theme.luminousGlassCardBorder
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
 import java.util.Locale
@@ -985,67 +992,86 @@ private fun ReleaseHeader(
                     )
                 }
             }
-        } else Box(
-            Modifier
-                .size(sleeveSize)
-                .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)
-                .background(palette.elevated)
-                .thumbnailBorder(SLEEVE_SHAPE)
-                .then(if (onEditCover != null) Modifier.clickable(onClick = onEditCover) else Modifier),
-        ) {
-            // A cover that isn't there, or wouldn't load — a device folder, a
-            // playlist with nothing on it yet, files with no picture — gets a
-            // placeholder sleeve rather than an empty square. Not shown while a
-            // real one is still on its way, so a loading cover doesn't flash
-            // a glyph first.
-            if (page.thumbnailUrl == null || artFailed) {
-                CoverPlaceholder(
-                    icon = page.placeholderIcon(),
-                    base = palette.elevated,
-                    tint = palette.onBackgroundVariant,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-            AsyncImage(
-                model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onState = { artFailed = it is AsyncImagePainter.State.Error },
-                modifier = Modifier.matchParentSize(),
-            )
-            // Animated cover art, inside the same frame. Always running:
-            // unlike the player's sleeve there is no transport here to follow,
-            // and the page is only up while it's being read.
-            canvas?.let { clip ->
-                CanvasArtworkPlayer(
-                    canvas = clip,
-                    isPlaying = true,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-            if (onEditCover != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.56f))
-                        .clickable(onClick = onEditCover)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.change_cover),
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp),
+        } else {
+            val coverAccent = com.music.bitchord.ui.theme.LocalAccentBrushSpec.current
+            val coverDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val coverHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+            val coverScope = rememberCoroutineScope()
+            val coverScale = remember { androidx.compose.animation.core.Animatable(1f) }
+            val coverGlow = remember { androidx.compose.animation.core.Animatable(0f) }
+            val coverShape = RoundedCornerShape(24.dp)
+
+            Box(
+                Modifier
+                    .size(sleeveSize)
+                    .graphicsLayer {
+                        scaleX = coverScale.value
+                        scaleY = coverScale.value
+                    }
+                    .shadow(SLEEVE_SHADOW, coverShape)
+                    .clip(coverShape)
+                    .background(palette.elevated)
+                    .luminousGlassCardBorder(
+                        shape = coverShape,
+                        darkTheme = coverDark,
+                        accent = coverAccent,
                     )
-                    Text(
-                        text = stringResource(R.string.change_cover),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        maxLines = 1,
+                    .then(
+                        if (onEditCover != null) {
+                            Modifier.combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    coverHaptics.performHapticFeedback(
+                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress,
+                                    )
+                                    coverScope.launch {
+                                        launch {
+                                            coverScale.animateTo(0.95f, tween(90))
+                                            coverScale.animateTo(1.03f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
+                                            coverScale.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+                                        }
+                                        launch {
+                                            coverGlow.animateTo(0.50f, tween(110))
+                                            coverGlow.animateTo(0f, tween(220))
+                                        }
+                                        kotlinx.coroutines.delay(130)
+                                        onEditCover()
+                                    }
+                                },
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                if (page.thumbnailUrl == null || artFailed) {
+                    CoverPlaceholder(
+                        icon = page.placeholderIcon(),
+                        base = palette.elevated,
+                        tint = palette.onBackgroundVariant,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                AsyncImage(
+                    model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onState = { artFailed = it is AsyncImagePainter.State.Error },
+                    modifier = Modifier.matchParentSize(),
+                )
+                canvas?.let { clip ->
+                    CanvasArtworkPlayer(
+                        canvas = clip,
+                        isPlaying = true,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                if (coverGlow.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(coverAccent.glowHorizontalBrush(coverGlow.value))
+                            .border(2.dp, coverAccent.linearBrush(coverGlow.value), coverShape),
                     )
                 }
             }

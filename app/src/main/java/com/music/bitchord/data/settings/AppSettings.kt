@@ -162,6 +162,7 @@ enum class AccentColorPreset(
     SKY_BLUE(0xFF38BDF8L, 0xFF0284C7L),
     MINT(0xFF34D399L, 0xFF059669L),
     AMBER(0xFFFBBF24L, 0xFFD97706L),
+    PASTEL_RAINBOW(0xFFD7C4FFL, 0xFF6B4EAAL),
     MONOCHROME(0xFFFFFFFFL, 0xFF000000L),
     CUSTOM(0xFFFA2D48L, 0xFFD91E36L),
 }
@@ -186,6 +187,7 @@ fun resolveAccentArgb(
     darkTheme: Boolean = true,
 ): Long = when (preset) {
     AccentColorPreset.MONOCHROME -> if (darkTheme) 0xFFFFFFFFL else 0xFF000000L
+    AccentColorPreset.PASTEL_RAINBOW -> if (darkTheme) preset.darkArgb else preset.lightArgb
     AccentColorPreset.CUSTOM -> parseAccentHex(customHex)
         ?: if (darkTheme) AccentColorPreset.CORAL.darkArgb else AccentColorPreset.CORAL.lightArgb
     else -> if (darkTheme) preset.darkArgb else preset.lightArgb

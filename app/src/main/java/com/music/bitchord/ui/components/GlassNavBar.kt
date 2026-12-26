@@ -213,6 +213,8 @@ fun GlassNavBar(
             backgroundColor = Color.Transparent,
             accessoryBackgroundColor = Color.Transparent,
             indicatorColor = indicatorColor,
+            selectedContentColor = selectedColor,
+            unselectedContentColor = unselectedColor,
         ),
         // Flat, because the glass is not. Every surface here already draws its
         // own [Shadow.Default] as part of the backdrop pass, and the library's
@@ -234,6 +236,8 @@ fun GlassNavBar(
             tabBarContentPadding = PaddingValues(PILL_INSET),
             tabInlineContentPadding = PaddingValues(11.dp),
             tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING),
+            // Decouple the floating mini-player capsule cleanly above the bottom nav dock.
+            componentSpacing = 10.dp,
             // Collapsed, two symmetric circles flank the compact now-playing
             // capsule with consistent horizontal spacing.
             inlineComponentSpacing = INLINE_SPACING,
@@ -254,7 +258,6 @@ fun GlassNavBar(
     ) {
         tabs.forEachIndexed { index, tab ->
             val isSelected = index == selectedIndex
-            val tint = if (isSelected) selectedColor else unselectedColor
             val onClick = {
                 if (isSelected) {
                     onActiveTabTap()
@@ -263,11 +266,13 @@ fun GlassNavBar(
                 }
                 currentOnTabSelected(index)
             }
+            // Read LocalContentColor so ExpandedTabs' Base pass (neutral) and Accent pass
+            // (solid or Pastel Rainbow clipped strictly to live pillRect) tint dynamically during drag.
             val icon = @Composable {
                 Icon(
                     imageVector = tab.icon,
                     contentDescription = tab.label,
-                    tint = tint,
+                    tint = androidx.compose.material3.LocalContentColor.current,
                     modifier = Modifier.size(TAB_ICON_SIZE),
                 )
             }
@@ -275,7 +280,7 @@ fun GlassNavBar(
                 Text(
                     text = tab.label,
                     style = tabLabelStyle(),
-                    color = tint,
+                    color = androidx.compose.material3.LocalContentColor.current,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     // The library's Tab stacks the glyph and the label
@@ -398,6 +403,7 @@ private fun GlassNowPlaying(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(percent = 50))
                 .padding(
                     // Balanced padding inside the compact capsule so album art
                     // clears the left curve and text clears the play button.

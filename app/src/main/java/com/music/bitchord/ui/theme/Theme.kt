@@ -193,7 +193,17 @@ fun BitChordTheme(
         primaryContainer = primaryColor.copy(alpha = if (darkTheme) 0.22f else 0.14f),
         onPrimaryContainer = primaryColor,
     )
-    CompositionLocalProvider(LocalAccentIsMonochrome provides (accentPreset == AccentColorPreset.MONOCHROME)) {
+    val accentSpec = AccentBrushSpec(
+        isRainbow = accentPreset == AccentColorPreset.PASTEL_RAINBOW,
+        isMonochrome = accentPreset == AccentColorPreset.MONOCHROME,
+        darkTheme = darkTheme,
+        solidColor = primaryColor,
+        onSolidColor = onPrimaryColor,
+    )
+    CompositionLocalProvider(
+        LocalAccentIsMonochrome provides (accentPreset == AccentColorPreset.MONOCHROME),
+        LocalAccentBrushSpec provides accentSpec,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = when {

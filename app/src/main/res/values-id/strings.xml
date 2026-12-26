@@ -1724,6 +1724,7 @@
     <string name="accent_preset_sky">Biru Langit</string>
     <string name="accent_preset_mint">Mint</string>
     <string name="accent_preset_amber">Amber</string>
+    <string name="accent_preset_pastel_rainbow">Pastel</string>
     <string name="accent_preset_custom">Kustom</string>
     <string name="accent_custom_hex_hint">Kode hex (mis. #FA2D48)</string>
     <string name="accent_apply">Terapkan</string>

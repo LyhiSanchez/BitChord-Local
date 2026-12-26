@@ -3401,6 +3401,7 @@ private fun AccentColorPreset.localizedLabel(): String = when (this) {
     AccentColorPreset.SKY_BLUE -> stringResource(R.string.accent_preset_sky)
     AccentColorPreset.MINT -> stringResource(R.string.accent_preset_mint)
     AccentColorPreset.AMBER -> stringResource(R.string.accent_preset_amber)
+    AccentColorPreset.PASTEL_RAINBOW -> stringResource(R.string.accent_preset_pastel_rainbow)
     AccentColorPreset.MONOCHROME -> stringResource(R.string.accent_preset_monochrome)
     AccentColorPreset.CUSTOM -> stringResource(R.string.accent_preset_custom)
 }
@@ -3430,7 +3431,10 @@ private fun AccentColorPicker(
                 val isSelected = preset == selectedPreset
                 val swatchArgb = resolveAccentArgb(preset, customHex, darkTheme)
                 val swatchColor = Color(swatchArgb)
-                val checkTint = if (isLightAccentColor(swatchArgb)) Color.Black else Color.White
+                val checkTint = when (preset) {
+                    AccentColorPreset.PASTEL_RAINBOW -> if (darkTheme) Color(0xFF1A1625) else Color.White
+                    else -> if (isLightAccentColor(swatchArgb)) Color.Black else Color.White
+                }
                 val ringColor = if (isSelected) MaterialTheme.colorScheme.onBackground else Color.Transparent
 
                 Column(
@@ -3457,6 +3461,16 @@ private fun AccentColorPicker(
                             .clip(CircleShape)
                             .then(
                                 when (preset) {
+                                    AccentColorPreset.PASTEL_RAINBOW -> {
+                                        val stops = if (darkTheme) {
+                                            com.music.bitchord.ui.theme.PastelRainbowDarkColors
+                                        } else {
+                                            com.music.bitchord.ui.theme.PastelRainbowLightColors
+                                        }
+                                        Modifier.background(
+                                            androidx.compose.ui.graphics.Brush.linearGradient(stops),
+                                        )
+                                    }
                                     AccentColorPreset.CUSTOM -> {
                                         if (isSelected && parseAccentHex(customHex) != null) {
                                             Modifier.background(swatchColor)

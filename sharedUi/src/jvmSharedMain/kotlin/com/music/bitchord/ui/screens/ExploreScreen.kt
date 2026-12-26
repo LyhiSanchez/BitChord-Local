@@ -25,7 +25,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +40,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +58,7 @@ import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.ShimmerBox
 import com.music.bitchord.ui.components.feedSkeleton
+import com.music.bitchord.ui.theme.luminousGlassCardBorder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +75,9 @@ fun ExploreScreen(
     /** The big "Explore" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
 ) {
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var selectedSectionIndex by rememberSaveable { mutableIntStateOf(0) }
+
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -77,23 +86,56 @@ fun ExploreScreen(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = moodColumns(maxWidth)
+            val nonEmptySections = remember(state) {
+                (state as? UiState.Success)?.data
+                    ?.filter { it.items.isNotEmpty() }
+                    .orEmpty()
+            }
+            val switcherOptions = remember(nonEmptySections) {
+                if (nonEmptySections.size > 1) {
+                    listOf("All") + nonEmptySections.map { it.title.ifBlank { "Browse" } }
+                } else {
+                    emptyList()
+                }
+            }
+            val safeSectionIdx = selectedSectionIndex.coerceIn(0, (switcherOptions.size - 1).coerceAtLeast(0))
+            val visibleSections = remember(nonEmptySections, safeSectionIdx, switcherOptions) {
+                if (switcherOptions.isEmpty() || safeSectionIdx == 0) {
+                    nonEmptySections
+                } else {
+                    listOfNotNull(nonEmptySections.getOrNull(safeSectionIdx - 1))
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 contentPadding = contentPadding,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (showTitle) {
-                    item {
+                    item(key = "explore-title") {
                         Text(
                             text = stringResource(Res.string.explore),
                             style = MaterialTheme.typography.displayLarge,
                             color = MaterialTheme.colorScheme.onBackground,
-                            // 14dp under the title, the same gap Library leaves
-                            // above its first card (8dp title + 6dp Replay row).
                             modifier = Modifier.padding(
                                 start = PAGE_GUTTER,
                                 end = PAGE_GUTTER,
                                 top = 8.dp,
+                                bottom = if (switcherOptions.isNotEmpty()) 10.dp else 14.dp,
+                            ),
+                        )
+                    }
+                }
+                if (switcherOptions.isNotEmpty()) {
+                    item(key = "explore-segmented-switcher") {
+                        com.music.bitchord.ui.components.PillSegmentedControl(
+                            options = switcherOptions,
+                            selectedIndex = safeSectionIdx,
+                            onSelect = { selectedSectionIndex = it },
+                            modifier = Modifier.padding(
+                                start = PAGE_GUTTER,
+                                end = PAGE_GUTTER,
                                 bottom = 14.dp,
                             ),
                         )
@@ -105,10 +147,10 @@ fun ExploreScreen(
                         MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
                     }
                     is UiState.Success -> {
-                        state.data.forEach { section ->
+                        visibleSections.forEach { section ->
                             val distinctItems = section.items.distinctBy { it.browseId to it.params }
                             if (distinctItems.isNotEmpty()) {
-                                if (section.title.isNotBlank()) {
+                                if (section.title.isNotBlank() && safeSectionIdx == 0) {
                                     item(key = "explore-header:${section.title}") {
                                         Text(
                                             text = section.title,
@@ -129,7 +171,12 @@ fun ExploreScreen(
                                     rows,
                                     key = { row -> "${section.title}|${row.first().browseId}|${row.first().params}" },
                                 ) { row ->
-                                    MoodGenreRow(row = row, columns = columns, onCategoryClick = onCategoryClick)
+                                    MoodGenreRow(
+                                        row = row,
+                                        columns = columns,
+                                        darkTheme = darkTheme,
+                                        onCategoryClick = onCategoryClick,
+                                    )
                                 }
                             }
                         }
@@ -144,6 +191,7 @@ fun ExploreScreen(
 private fun MoodGenreRow(
     row: List<MoodGenre>,
     columns: Int,
+    darkTheme: Boolean,
     onCategoryClick: (MoodGenre) -> Unit,
 ) {
     Row(
@@ -155,6 +203,7 @@ private fun MoodGenreRow(
         row.forEach { item ->
             MoodGenreCard(
                 item = item,
+                darkTheme = darkTheme,
                 onClick = { onCategoryClick(item) },
                 modifier = Modifier.weight(1f),
             )
@@ -167,6 +216,7 @@ private fun MoodGenreRow(
 @Composable
 private fun MoodGenreCard(
     item: MoodGenre,
+    darkTheme: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -175,6 +225,10 @@ private fun MoodGenreCard(
         modifier = modifier
             .aspectRatio(MOOD_CARD_ASPECT)
             .clip(MOOD_CARD_SHAPE)
+            .luminousGlassCardBorder(
+                shape = MOOD_CARD_SHAPE,
+                darkTheme = darkTheme,
+            )
             .clickable(onClick = onClick),
     )
 }
