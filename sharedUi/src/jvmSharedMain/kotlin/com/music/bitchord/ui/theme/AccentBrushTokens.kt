@@ -112,6 +112,12 @@ data class AccentBrushSpec(
 
 val LocalAccentBrushSpec = staticCompositionLocalOf { AccentBrushSpec() }
 
+/** Liquid Glass clarity (`0f` = Tinted ↔ `1f` = 100% Clear, default `1f`). */
+val LocalGlassClarity = staticCompositionLocalOf { 1f }
+
+/** Whether decorative specular glass outlines/borders are shown (default `true`). */
+val LocalGlassOutlines = staticCompositionLocalOf { true }
+
 /**
  * Applies [spec]'s vibrant Pastel Rainbow diagonal gradient across drawn content using
  * an offscreen GPU `SrcIn` pass when [enabled] and [AccentBrushSpec.isRainbow] are true.

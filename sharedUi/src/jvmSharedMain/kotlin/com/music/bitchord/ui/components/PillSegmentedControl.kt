@@ -274,6 +274,10 @@ fun PillSegmentedControl(
                         },
                     ),
             ) {
+                val clarity = com.music.bitchord.ui.theme.LocalGlassClarity.current
+                val showOutlines = com.music.bitchord.ui.theme.LocalGlassOutlines.current
+                val clearFactor = 1f - 0.50f * clarity
+
                 // Liquid Glass sliding pill rendered BEHIND the labels (0f blur on text).
                 if (selected != null || isDragging) {
                     val dragStretch = if (isDragging) 1.05f else {
@@ -302,12 +306,12 @@ fun PillSegmentedControl(
                                 val radius = size.height / 2f
                                 val corner = CornerRadius(radius, radius)
 
-                                // Subtle top-to-bottom internal sheen
+                                // Delicate top-to-bottom internal sheen
                                 drawRoundRect(
                                     brush = Brush.verticalGradient(
-                                        0f to Color.White.copy(alpha = if (darkTheme) 0.16f else 0.48f),
-                                        0.5f to Color.White.copy(alpha = if (darkTheme) 0.02f else 0.08f),
-                                        1f to Color.White.copy(alpha = if (darkTheme) 0.08f else 0.20f),
+                                        0f to Color.White.copy(alpha = (if (darkTheme) 0.14f else 0.44f) * clearFactor),
+                                        0.5f to Color.White.copy(alpha = (if (darkTheme) 0.02f else 0.06f) * clearFactor),
+                                        1f to Color.White.copy(alpha = (if (darkTheme) 0.07f else 0.18f) * clearFactor),
                                     ),
                                     cornerRadius = corner,
                                 )
@@ -319,87 +323,110 @@ fun PillSegmentedControl(
                                 drawRoundRect(
                                     brush = Brush.horizontalGradient(
                                         colorStops = arrayOf(
-                                            0f to leftTint.copy(alpha = if (darkTheme) 0.24f else 0.48f),
+                                            0f to leftTint.copy(alpha = if (darkTheme) 0.22f else 0.44f),
                                             edgeBand to Color.Transparent,
                                             (1f - edgeBand) to Color.Transparent,
-                                            1f to rightTint.copy(alpha = if (darkTheme) 0.24f else 0.48f),
+                                            1f to rightTint.copy(alpha = if (darkTheme) 0.22f else 0.44f),
                                         ),
                                     ),
                                     cornerRadius = corner,
                                 )
 
-                                // Thin specular rim
-                                val strokePx = 0.85.dp.toPx()
-                                drawRoundRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.White.copy(alpha = if (darkTheme) 0.36f else 0.85f),
-                                        0.5f to Color.White.copy(alpha = if (darkTheme) 0.10f else 0.22f),
-                                        1f to Color.White.copy(alpha = if (darkTheme) 0.22f else 0.55f),
-                                    ),
-                                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                                    size = Size(size.width - strokePx, size.height - strokePx),
-                                    cornerRadius = corner,
-                                    style = Stroke(width = strokePx),
-                                )
+                                // Thin specular rim (controlled by Glass Outlines)
+                                if (showOutlines) {
+                                    val strokePx = 0.85.dp.toPx()
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.White.copy(alpha = if (darkTheme) 0.36f else 0.85f),
+                                            0.5f to Color.White.copy(alpha = if (darkTheme) 0.09f else 0.20f),
+                                            1f to Color.White.copy(alpha = if (darkTheme) 0.20f else 0.52f),
+                                        ),
+                                        topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                                        size = Size(size.width - strokePx, size.height - strokePx),
+                                        cornerRadius = corner,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
                             },
                     )
                 }
 
-                // Pass 1 (Base): strict neutral monochrome labels; owns tap targets.
-                options.forEachIndexed { index, label ->
-                    Box(
-                        modifier = Modifier
-                            .atX(starts[index])
-                            .width(with(density) { widths[index].toDp() })
-                            .clickable(
-                                enabled = enabled && index !in disabled,
-                                interactionSource = null,
-                                indication = null,
-                            ) {
-                                if (index != selected) {
-                                    if (HapticsSettings.enabled) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    onSelect(index)
-                                }
-                            }
-                            .padding(vertical = LABEL_VERTICAL_PADDING),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = style,
-                            color = if (index in disabled) baseLabelColor.copy(alpha = DISABLED_LABEL_ALPHA) else baseLabelColor,
-                            maxLines = 1,
-                            softWrap = false,
+                // Shared capsule path builder for mutually exclusive Difference/Intersect clipping.
+                fun pillCapsulePath(height: Float): androidx.compose.ui.graphics.Path? {
+                    val rect = Rect(
+                        left = pillStart,
+                        top = 0f,
+                        right = pillStart + pillWidth,
+                        bottom = height,
+                    )
+                    if (rect.width <= 1f || rect.height <= 1f) return null
+                    val radius = rect.height / 2f
+                    return androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(
+                            androidx.compose.ui.geometry.RoundRect(
+                                rect = rect,
+                                cornerRadius = CornerRadius(radius, radius),
+                            ),
                         )
                     }
                 }
 
-                // Pass 2 (Accent): identical metrics overlaid & strictly clipped to live pillRect path
-                // BEFORE applying Pastel Rainbow brush so unselected segments stay 100% pure monochrome.
+                // Pass 1 (Monochrome Base): inverse-clipped with ClipOp.Difference so ZERO
+                // white/monochrome pixels ever bleed underneath the Accent label inside the pill.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .drawWithContent {
+                            val path = if (selected != null || isDragging) pillCapsulePath(size.height) else null
+                            if (path != null) {
+                                clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            } else {
+                                this@drawWithContent.drawContent()
+                            }
+                        },
+                ) {
+                    options.forEachIndexed { index, label ->
+                        Box(
+                            modifier = Modifier
+                                .atX(starts[index])
+                                .width(with(density) { widths[index].toDp() })
+                                .clickable(
+                                    enabled = enabled && index !in disabled,
+                                    interactionSource = null,
+                                    indication = null,
+                                ) {
+                                    if (index != selected) {
+                                        if (HapticsSettings.enabled) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        onSelect(index)
+                                    }
+                                }
+                                .padding(vertical = LABEL_VERTICAL_PADDING),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = style,
+                                color = if (index in disabled) baseLabelColor.copy(alpha = DISABLED_LABEL_ALPHA) else baseLabelColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+
+                // Pass 2 (Accent Overlay): mutually exclusive ClipOp.Intersect on exact same
+                // capsule path with IDENTICAL text style, font weight, padding, and coordinates.
                 if (selected != null || isDragging) {
                     Box(
                         Modifier
                             .matchParentSize()
                             .drawWithContent {
-                                val rect = Rect(
-                                    left = pillStart,
-                                    top = 0f,
-                                    right = pillStart + pillWidth,
-                                    bottom = size.height,
-                                )
-                                if (rect.width <= 1f || rect.height <= 1f) return@drawWithContent
-                                val radius = rect.height / 2f
-                                val path = androidx.compose.ui.graphics.Path().apply {
-                                    addRoundRect(
-                                        androidx.compose.ui.geometry.RoundRect(
-                                            rect = rect,
-                                            cornerRadius = CornerRadius(radius, radius),
-                                        ),
-                                    )
-                                }
-                                clipPath(path) {
+                                val path = pillCapsulePath(size.height) ?: return@drawWithContent
+                                clipPath(path, clipOp = androidx.compose.ui.graphics.ClipOp.Intersect) {
                                     this@drawWithContent.drawContent()
                                 }
                             }
@@ -415,7 +442,7 @@ fun PillSegmentedControl(
                             ) {
                                 Text(
                                     text = label,
-                                    style = style.copy(fontWeight = FontWeight.W700),
+                                    style = style,
                                     color = if (index in disabled) accentLabelColor.copy(alpha = DISABLED_LABEL_ALPHA) else accentLabelColor,
                                     maxLines = 1,
                                     softWrap = false,
@@ -439,8 +466,8 @@ private val TrackShape = SquirclePillShape()
 private val PillShape = SquirclePillShape()
 
 private val TRACK_PADDING = 4.dp
-/** Air either side of a label: past this a segment reads as a word, not a cramped tab. */
-private val LABEL_PADDING = 18.dp
+/** Compact horizontal padding so 4 segments (e.g. Songs | Albums | Artists | Folders) fit evenly without scrolling. */
+private val LABEL_PADDING = 12.dp
 private val LABEL_VERTICAL_PADDING = 9.dp
 private val EDGE_FADE = 28.dp
 private const val PILL_DAMPING = 0.80f

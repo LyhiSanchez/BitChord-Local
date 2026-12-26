@@ -538,7 +538,7 @@ private fun SharedTransitionScope.InlineTab(
                     onInlineTabClick()
                     inlineTab.onClick()
                 },
-                indication = inlineTab.indication?.invoke(),
+                indication = null,
                 interactionSource = remember { MutableInteractionSource() }
             )
             .padding(sizes.tabInlineContentPadding)
@@ -614,7 +614,7 @@ private fun SharedTransitionScope.InlineStandaloneTab(
                 )
                 .clickable(
                     onClick = standaloneTab.onClick,
-                    indication = standaloneTab.indication?.invoke(),
+                    indication = null,
                     interactionSource = remember { MutableInteractionSource() }
                 )
         )
@@ -948,6 +948,18 @@ private fun SharedTransitionScope.ExpandedTabs(
                     )
                 }
 
+                val effectivePillRect: androidx.compose.ui.graphics.drawscope.DrawScope.() -> androidx.compose.ui.geometry.Rect = {
+                    if (tabWidthPx > 0f) {
+                        livePillRect()
+                    } else if (tabCount > 0 && size.width > 0f && selectedTabIndex >= 0) {
+                        val w = size.width / tabCount
+                        val left = if (isRtl) size.width - (selectedTabIndex + 1) * w else selectedTabIndex * w
+                        androidx.compose.ui.geometry.Rect(left, 0f, left + w, size.height)
+                    } else {
+                        androidx.compose.ui.geometry.Rect.Zero
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -958,16 +970,12 @@ private fun SharedTransitionScope.ExpandedTabs(
                             var dragStartIndex = currentSelectedTabIndex
                             var direction = 1f
                             var step = 0f
-                            // Decided per drag, not once for the coroutine: on the
-                            // standalone tab there is no pill in this row to pick up,
-                            // but that is no reason to stop listening for good.
                             var holding = false
                             detectHorizontalDragGestures(
                                 onDragStart = {
                                     step = currentTabStepPx
                                     holding = currentSelectedTabIndex >= 0 && step > 0f
                                     if (!holding) return@detectHorizontalDragGestures
-                                    // In tab order, whichever way the row runs.
                                     direction = if (currentIsRtl) -1f else 1f
                                     totalDrag = 0f
                                     dragStartIndex = currentSelectedTabIndex
@@ -1004,11 +1012,18 @@ private fun SharedTransitionScope.ExpandedTabs(
                             )
                         }
                 ) {
-                    // Pass 1 (Base): neutral inactive color for all tabs; owns click targets and shared elements.
+                    // Pass 1 (Monochrome Base): inverse-clipped with ClipOp.Difference against
+                    // effectivePillRect so ZERO monochrome pixels ever bleed underneath Accent icons/labels.
+                    // indication = null eliminates any Material dark ripple trail on tap.
                     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides baseInk) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(sizes.tabSpacing),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clipAndFeatherToPill(
+                                    pillRect = effectivePillRect,
+                                    clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+                                ),
                         ) {
                             tabs.forEach { tab ->
                                 val isSelected = tab.key == selectedTabKey
@@ -1056,7 +1071,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         .clip(shapes.tabShape)
                                         .clickable(
                                             onClick = tab.onClick,
-                                            indication = tab.indication?.invoke(),
+                                            indication = null,
                                             interactionSource = remember { MutableInteractionSource() }
                                         )
                                         .padding(sizes.tabExpandedContentPadding)
@@ -1065,11 +1080,8 @@ private fun SharedTransitionScope.ExpandedTabs(
                         }
                     }
 
-                    // Pass 2 (Accent): identical metrics overlaid and clipped strictly to livePillRect
-                    // so ONLY pixels covered by the glass pill receive Accent (solid or Pastel Rainbow),
-                    // while all other tabs stay 100% pure monochrome.
-                    // Shares the exact same enter/exit transition as Pass 1 so scroll-collapse
-                    // never duplicates or ghosts the active icon, and never flashes monochrome on frame 0.
+                    // Pass 2 (Accent Overlay): mutually exclusive ClipOp.Intersect against the
+                    // exact same effectivePillRect with identical metrics & enter/exit transition.
                     if (selectedTabIndex >= 0) {
                         CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides accentInk) {
                             Row(
@@ -1081,17 +1093,8 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         animatedVisibilityScope = animatedVisibilityScope,
                                     )
                                     .clipAndFeatherToPill(
-                                        pillRect = {
-                                            if (tabWidthPx > 0f) {
-                                                livePillRect()
-                                            } else if (tabCount > 0 && size.width > 0f) {
-                                                val w = size.width / tabCount
-                                                val left = if (isRtl) size.width - (selectedTabIndex + 1) * w else selectedTabIndex * w
-                                                androidx.compose.ui.geometry.Rect(left, 0f, left + w, size.height)
-                                            } else {
-                                                androidx.compose.ui.geometry.Rect.Zero
-                                            }
-                                        },
+                                        pillRect = effectivePillRect,
+                                        clipOp = androidx.compose.ui.graphics.ClipOp.Intersect,
                                     )
                                     .accentForegroundBrush(accentSpec, enabled = true),
                             ) {

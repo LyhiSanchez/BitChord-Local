@@ -363,9 +363,15 @@ fun FloatingBottomBar(
                     )
                 },
         ) {
-            // Pass 1 (Base): strict neutral monochrome; owns clicks.
+            // Pass 1 (Monochrome Base): inverse-clipped with ClipOp.Difference so ZERO
+            // monochrome pixels bleed underneath the Accent overlay inside pillRect.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clipAndFeatherToPill(
+                        pillRect = { livePillRect() },
+                        clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -382,12 +388,15 @@ fun FloatingBottomBar(
                     )
                 }
             }
-            // Pass 2 (Accent): overlaid identical metrics clipped strictly to livePillRect.
+            // Pass 2 (Accent Overlay): mutually exclusive ClipOp.Intersect on exact same livePillRect.
             if (tabWidthPx > 0f) {
                 Row(
                     modifier = Modifier
                         .matchParentSize()
-                        .clipAndFeatherToPill(pillRect = { livePillRect() })
+                        .clipAndFeatherToPill(
+                            pillRect = { livePillRect() },
+                            clipOp = androidx.compose.ui.graphics.ClipOp.Intersect,
+                        )
                         .accentForegroundBrush(accentSpec, enabled = true),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,

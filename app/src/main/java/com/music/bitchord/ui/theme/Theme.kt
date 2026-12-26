@@ -9,7 +9,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -193,6 +195,8 @@ fun BitChordTheme(
         primaryContainer = primaryColor.copy(alpha = if (darkTheme) 0.22f else 0.14f),
         onPrimaryContainer = primaryColor,
     )
+    val glassClarity by com.music.bitchord.data.settings.AppSettings.glassClarity.collectAsStateWithLifecycle()
+    val glassOutlines by com.music.bitchord.data.settings.AppSettings.glassOutlines.collectAsStateWithLifecycle()
     val accentSpec = AccentBrushSpec(
         isRainbow = accentPreset == AccentColorPreset.PASTEL_RAINBOW,
         isMonochrome = accentPreset == AccentColorPreset.MONOCHROME,
@@ -203,6 +207,8 @@ fun BitChordTheme(
     CompositionLocalProvider(
         LocalAccentIsMonochrome provides (accentPreset == AccentColorPreset.MONOCHROME),
         LocalAccentBrushSpec provides accentSpec,
+        LocalGlassClarity provides glassClarity,
+        LocalGlassOutlines provides glassOutlines,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

@@ -724,6 +724,18 @@ object AppSettings {
     val glassPerformance = MutableStateFlow(false)
 
     /**
+     * Liquid Glass clarity: `0f` = Tinted (classic frosted fill) ↔ `1f` = 100% Clear
+     * (Mornye-style crystal-clear glass with minimal dark/grey tint). Defaults to 100% Clear.
+     */
+    val glassClarity = MutableStateFlow(1f)
+
+    /**
+     * Decorative specular rim outlines on Liquid Glass surfaces. Turning this off hides
+     * borders/rims while keeping blur and optical refraction active.
+     */
+    val glassOutlines = MutableStateFlow(true)
+
+    /**
      * Blurs what scrolls under the status bar and the top controls, easing out
      * just below them, instead of fading it to the page colour. A Liquid Glass
      * option, honoured only while [liquidGlass] is on. Off by default: it costs
@@ -1428,6 +1440,8 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
+        glassClarity.value = prefs.getFloat(KEY_GLASS_CLARITY, 1f).coerceIn(0f, 1f)
+        glassOutlines.value = prefs.getBoolean(KEY_GLASS_OUTLINES, true)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
@@ -2057,6 +2071,17 @@ object AppSettings {
     fun setGlassPerformance(value: Boolean) {
         glassPerformance.value = value
         prefs.edit().putBoolean(KEY_GLASS_PERFORMANCE, value).apply()
+    }
+
+    fun setGlassClarity(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        glassClarity.value = clamped
+        prefs.edit().putFloat(KEY_GLASS_CLARITY, clamped).apply()
+    }
+
+    fun setGlassOutlines(value: Boolean) {
+        glassOutlines.value = value
+        prefs.edit().putBoolean(KEY_GLASS_OUTLINES, value).apply()
     }
 
     fun setProgressiveBlur(value: Boolean) {
@@ -2942,6 +2967,8 @@ object AppSettings {
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
+    private const val KEY_GLASS_CLARITY = "glass_clarity"
+    private const val KEY_GLASS_OUTLINES = "glass_outlines"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"

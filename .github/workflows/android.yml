@@ -17,34 +17,35 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
-      - name: Configure Optional Release Signing
+      - name: Configure Persistent Release Signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > bitchord-release.jks
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
             {
-              echo "storeFile=bitchord-release.jks"
+              echo "storeFile=release.keystore"
               echo "storePassword=$KEYSTORE_PASSWORD"
               echo "keyAlias=$KEY_ALIAS"
               echo "keyPassword=$KEY_PASSWORD"
             } > keystore.properties
+            echo "Configured persistent release signing keystore (CI run #$GITHUB_RUN_NUMBER)."
           else
-            echo "KEYSTORE_BASE64 not configured; release APK will use debug signing fallback so it installs directly on Android."
+            echo "::warning::Release keystore secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are not all set; falling back to debug signing."
           fi
 
       - name: Grant execute permission for gradlew
@@ -84,7 +85,7 @@ jobs:
           echo "Verified arm64-v8a signed APK, com.music.bitchord.local, and zero INTERNET permission."
 
       - name: Upload arm64-v8a Release APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bitchord-local-arm64-v8a-release
           path: app/build/outputs/apk/prod/release/app-prod-arm64-v8a-release.apk
@@ -92,7 +93,7 @@ jobs:
 
       - name: Upload Test Reports on Failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-reports
           path: app/build/reports/tests/

@@ -92,7 +92,9 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = rootProject.extra["bitchordVersionCode"] as Int
+        val baseVersionCode = rootProject.extra["bitchordVersionCode"] as Int
+        val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionCode = baseVersionCode + ciRunNumber
         versionName = rootProject.extra["bitchordVersionName"] as String
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -156,17 +158,22 @@ android {
     }
 
     signingConfigs {
-        // Both halves have to be there, not just the properties file: it *names*
-        // the keystore rather than containing it, and both are gitignored
-        // separately, so a checkout can easily end up with the one and not the
-        // other.
-        val store = signing.getProperty("storeFile")?.let { rootProject.file(it) }
-        if (store != null && store.exists()) {
+        // Persistent release signing: reads `keystore.properties` (written by CI from
+        // KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD secrets, or
+        // provided locally) with fallback to a local `release.keystore` + env vars.
+        val storePath = signing.getProperty("storeFile")
+            ?: System.getenv("KEYSTORE_FILE")
+            ?: "release.keystore"
+        val store = rootProject.file(storePath)
+        val storePwd = signing.getProperty("storePassword") ?: System.getenv("KEYSTORE_PASSWORD")
+        val alias = signing.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS")
+        val keyPwd = signing.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD")
+        if (store.exists() && !storePwd.isNullOrBlank() && !alias.isNullOrBlank() && !keyPwd.isNullOrBlank()) {
             create("release") {
                 storeFile = store
-                storePassword = signing.getProperty("storePassword")
-                keyAlias = signing.getProperty("keyAlias")
-                keyPassword = signing.getProperty("keyPassword")
+                storePassword = storePwd
+                keyAlias = alias
+                keyPassword = keyPwd
             }
         }
     }

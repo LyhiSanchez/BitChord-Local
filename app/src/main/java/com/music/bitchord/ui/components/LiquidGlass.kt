@@ -142,20 +142,24 @@ fun Modifier.lightweightLiquidGlass(
     fallbackColor: Color,
 ): Modifier {
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val glassTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
+    val clarity by AppSettings.glassClarity.collectAsStateWithLifecycle()
+    val showOutlines by AppSettings.glassOutlines.collectAsStateWithLifecycle()
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val glassTint = if (isLight) Color(0xFFFAFAFA) else Color(0xFF121212)
+    val surfaceAlpha = if (isLight) {
+        0.46f + (0.14f - 0.46f) * clarity
     } else {
-        Color(0xFF121212)
+        0.42f + (0.08f - 0.42f) * clarity
     }
     val shapeProvider = ShapeProvider { shape }
 
     return clip(shape)
         .background(
-            color = if (useGlass) glassTint.copy(alpha = SURFACE_OPACITY) else fallbackColor,
+            color = if (useGlass) glassTint.copy(alpha = surfaceAlpha) else fallbackColor,
             shape = shape,
         )
         .then(
-            if (useGlass) {
+            if (useGlass && showOutlines) {
                 HighlightElement(
                     shapeProvider = shapeProvider,
                     highlight = { Highlight.Default },
@@ -164,21 +168,16 @@ fun Modifier.lightweightLiquidGlass(
                 Modifier
             },
         )
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        .then(
+            if (showOutlines) Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape) else Modifier,
+        )
 }
 
-/**
- * Just the rim of liquid glass — the directional [Highlight] that catches the
- * light along a glass edge — for a control that keeps its own fill.
- *
- * Over a flat, stable page the blur and lens of [liquidGlass] would sample a
- * single colour and change nothing a reader could see; the rim is the part
- * that reads as glass. No backdrop capture, so it costs a stroke. Nothing at
- * all while Liquid Glass is off or unsupported.
- */
 @Composable
 fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
     if (!LocalLiquidGlassEnabled.current || !isGlassSupported()) return this
+    val showOutlines by AppSettings.glassOutlines.collectAsStateWithLifecycle()
+    if (!showOutlines) return this
     val shapeProvider = remember(shape) { ShapeProvider { shape } }
     return then(
         HighlightElement(
@@ -188,26 +187,6 @@ fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
     )
 }
 
-/**
- * Renders this composable as a liquid glass surface sampling [LocalAppBackdrop]:
- * vibrancy, blur and lens refraction, then a theme-adaptive surface tint (light
- * glass on light theme, dark on dark). Returns the receiver unchanged on devices
- * without RenderEffect support — callers should still gate on [isGlassSupported]
- * to fall back to the regular Haze treatment there.
- *
- * Under "reduce dynamic blur" the surface is filled solid instead, which is what
- * that setting promises everywhere else in the app. It is checked here rather
- * than at each call site so there is one answer to it: [MainActivity] also stops
- * recording the backdrop layer when it is on, and a surface that still tried to
- * sample would be sampling a layer nothing is drawing into.
- *
- * Under [AppSettings.glassPerformance] the lens goes and the blur frosts instead,
- * for phones that can't spare the refraction shader. The vibrancy, tint, rim and
- * shadow are the same either way.
- *
- * [shape] is restricted to [CornerBasedShape] because the backdrop's lens effect
- * throws for any other shape type.
- */
 @Composable
 fun Modifier.liquidGlass(
     shape: CornerBasedShape,
@@ -216,11 +195,13 @@ fun Modifier.liquidGlass(
 ): Modifier {
     if (!isGlassSupported()) return this
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val showOutlines by AppSettings.glassOutlines.collectAsStateWithLifecycle()
     if (reduceDynamicBlur) {
         return background(MaterialTheme.colorScheme.surface, shape)
-            .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+            .then(if (showOutlines) Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape) else Modifier)
     }
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
+    val clarity by AppSettings.glassClarity.collectAsStateWithLifecycle()
     val backdrop = LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
     val density = LocalDensity.current
@@ -233,7 +214,12 @@ fun Modifier.liquidGlass(
     } else {
         Color(0xFF121212)
     }
-    val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = SURFACE_OPACITY)
+    // Mornye-style Clear Glass at clarity = 1f (minimal dark/grey tint so underlying colors
+    // shine through cleanly), smoothly interpolating to Tinted frosted glass at clarity = 0f.
+    val clearAlpha = if (isLight) 0.14f else 0.08f
+    val tintedAlpha = if (isLight) 0.46f else 0.42f
+    val effectiveAlpha = tintedAlpha + (clearAlpha - tintedAlpha) * clarity
+    val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = effectiveAlpha)
     val edgeRefractionPx = with(density) { 10.dp.toPx() } * resolutionScale
     val edgeDispersionPx = (1.1f * resolutionScale).coerceAtLeast(0.5f)
 
@@ -248,12 +234,12 @@ fun Modifier.liquidGlass(
                     refractionStrength = edgeRefractionPx,
                     dispersionPx = edgeDispersionPx,
                     bevelFraction = 0.22f,
-                    rimIntensity = 0.72f,
+                    rimIntensity = if (showOutlines) 0.72f else 0f,
                     isDark = !isLight,
                 )
             }
         },
-        highlight = { Highlight.Default },
+        highlight = { if (showOutlines) Highlight.Default else null },
         shadow = { Shadow.Default },
         onDrawSurface = {
             drawRect(color = surfaceTintColor, size = size)

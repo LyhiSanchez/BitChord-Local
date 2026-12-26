@@ -105,6 +105,10 @@ fun LocalLibraryTabScreen(
         if (term.isEmpty()) sortedSongs else sortedSongs.filter { it.matchesSearch(term) }
     }
 
+    if (folderState.tab == LocalFolderTab.PLAYLISTS) {
+        folderState.tab = LocalFolderTab.SONGS
+    }
+
     val folder = remember(folderState, sort, viewType, playlists, onOpenGroup, onGroupLongPress, onCreatePlaylist) {
         LocalFolder(
             state = folderState,
@@ -117,7 +121,6 @@ fun LocalLibraryTabScreen(
                 LocalFolderTab.ALBUMS,
                 LocalFolderTab.ARTISTS,
                 LocalFolderTab.FOLDERS,
-                LocalFolderTab.PLAYLISTS,
             ),
             playlists = playlists,
             onCreatePlaylist = onCreatePlaylist,
